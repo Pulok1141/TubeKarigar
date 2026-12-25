@@ -1,0 +1,15 @@
+{
+  "name": "TubeKarigar",
+  "short_name": "TubeKarigar",
+  "description": "Make videos with a natural voice, real photos and captions, right in your browser.",
+  "start_url": "/make/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0a0708",
+  "theme_color": "#0a0708",
+  "icons": [
+    { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

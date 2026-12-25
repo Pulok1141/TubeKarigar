@@ -1,0 +1,88 @@
+"""The website must follow the same rules as the Windows app, and its voice service must refuse nonsense."""
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from tubekarigar import languages, text
+from tubekarigar.aloud import aloud, own_list
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "site" / "api")]
+OWN = "Worcester = Wooster\nNew Delhi = Noo Dellee\nNASA = Nassa"
+HARD = ["১৯৭১ সালে দাম ৳৩.৫ কোটি, ৫–১০ কিমি, −২০ °C & ১০%। NASA-র YouTube!", "In 1985, NASA's Dr. Lee (from Worcester) spent $2.5 million – why? He had 5 – 10 men & 3–1 odds.",
+        "Am 6. Mai 1914–1918, −3 Grad, Tel. 017-4456. $20 mil, 7 km/h, 7 km.", "[old boat, river]\n# Heading\nFirst line. Second line!\n\nNew part 🎉 *bold*.", "2024-12-26 & A&B, 1,20,000 or 10.000–20.000, €20."]
+
+
+def load_site():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("site_tool", ROOT / "tools" / "site.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_the_website_has_the_newest_rules():
+    assert (ROOT / "site/make/rules.json").read_text("utf-8") == load_site().write(), "Run: python tools/site.py"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_the_website_follows_the_same_rules():
+    jobs = [{"text": t, "language": c, "own": OWN} for c in languages.LANGUAGES for t in [f"{languages.get(c).hello} −20 °C, 5–10 km & 10% $20 €20.", *HARD]]
+    for j in jobs:
+        if not languages.get(j["language"]).spaces:  # Windows and the browser may cut Thai or Chinese words differently
+            j["words"] = text.split_words(j["text"], j["language"])
+    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_rules.mjs")], input=json.dumps(jobs).encode(), capture_output=True, check=True, timeout=60).stdout)
+    for j, web in zip(jobs, out):
+        words = j.get("words") or text.split_words(j["text"], j["language"])
+        if "words" not in j:
+            assert web["words"] == words
+            assert web["scenes"] == [{"say": s["say"], "key": s["key"], "search": s["search"]} for s in text.parse_script(j["text"], j["language"])]
+        assert [tuple(g) for g in web["aloud"]] == aloud(words, j["language"], own_list(OWN)), j
+        assert web["sentences"] == text.split_sentences(j["text"]) and web["tidy"] == text.tidy(j["text"])
+        assert web["ends"] == [text.ends_phrase(w) for w in words]
+
+
+@pytest.fixture
+def api(monkeypatch):
+    import voice as service
+    monkeypatch.setattr(service.time, "sleep", lambda s: None)
+    service._seen.clear()
+    return service
+
+
+def test_the_voice_service_answers_and_refuses(api, monkeypatch):
+    async def said(text, voice, rate):
+        assert rate == "+8%"
+        return b"x" * 2000, [[0.1, 0.5, "Hello"]]
+    monkeypatch.setattr(api, "speak", said)
+    code, body = api.answer({"text": "Hello", "voice": "en-US-AvaNeural", "rate": 8})
+    assert code == 200 and body["words"] and body["audio"]
+    for bad in ({}, {"text": "", "voice": "en-US-AvaNeural"}, {"text": "Hi", "voice": "x' onload"}, {"text": "?!", "voice": "en-US-AvaNeural"}, {"text": 5, "voice": "en-US-AvaNeural"},
+                {"text": "Hi", "voice": "en-US-AvaNeural", "rate": 900}, {"text": "Hi", "voice": "en-US-AvaNeural", "rate": "+5%"}):
+        assert api.answer(bad)[0] == 400
+    assert api.answer({"text": "a" * (api.MOST + 1), "voice": "en-US-AvaNeural"})[0] == 413
+
+
+def test_a_silent_service_is_explained(api, monkeypatch):
+    async def broken(*a):
+        raise OSError("no line")
+    monkeypatch.setattr(api, "speak", broken)
+    code, body = api.answer({"text": "Hello", "voice": "en-US-AvaNeural"})
+    assert code == 502 and "another voice" in body["error"]
+
+
+def test_only_this_website_may_use_the_voice(api, monkeypatch):
+    class Ask:
+        def __init__(self, **h):
+            self.headers = {k.replace("_", "-"): v for k, v in h.items()}
+    monkeypatch.setattr(api, "FRIENDS", {"https://friend.example"})
+    assert api._origin(Ask(origin="https://a.example", host="a.example")) and api._origin(Ask(origin="https://friend.example", host="a.example"))
+    assert not api._origin(Ask(origin="https://evil.example", host="a.example")) and not api._origin(Ask(host="a.example"))
+
+
+def test_one_visitor_cannot_use_it_all_up(api):
+    assert not any(api.too_many("1.2.3.4") for _ in range(api.A_MINUTE)) and api.too_many("1.2.3.4") and not api.too_many("5.6.7.8")

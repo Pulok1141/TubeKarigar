@@ -1,0 +1,69 @@
+# TubeKarigar: user guide
+
+[বাংলা](guide.bn.md)
+
+## 1. Start it
+
+**On a phone or any computer:** open [tubekarigar.vercel.app/make](https://tubekarigar.vercel.app/make/). There is nothing to install. Keep the page open until the video is ready.
+
+**The Windows app:** download [TubeKarigar-Setup.exe](https://github.com/Pulok1141/TubeKarigar/releases/latest/download/TubeKarigar-Setup.exe) and double-click it. If Windows shows a blue window, choose **More info**, then **Run anyway**: it does not know the file yet, because a signature costs money.
+TubeKarigar opens in your browser by itself. Later, open it with its icon on the desktop. A black window stays in the taskbar while you work. **Closing it stops the app.**
+
+The rest of this guide is about the Windows app. The website works the same way, with fewer choices.
+
+## 2. Your first video, with no key
+
+1. Choose **My own words**.
+2. Type a title and paste your text. A Short of 45 seconds is about 650 letters.
+3. In **Show pictures of**, type a few English words, for example `coffee beans, busy café`.
+4. Choose **Short** or **Normal**, the language and the voice. **Listen** plays the voice.
+5. Press **Make the video**. It takes about a minute for a Short.
+
+### When the voice says a name wrong
+
+Open **Does the voice say a name wrong?** and write one name per line, with the way it sounds: `Worcester = Wooster`. The captions keep the right spelling.
+
+### Pictures and headings for each part
+
+Put these on a line of their own, above the part they belong to:
+
+```
+[old boat, river]
+# Life on the river
+The boats leave at dawn. By noon the market is full.
+```
+
+- `[ … ]` says which pictures to show from here on.
+- `# …` shows these words at the top of the screen.
+
+## 3. Videos about any topic
+
+This needs one free key. It takes about two minutes and no bank card.
+
+1. Open **Setup** and choose **Google Gemini**. Follow the steps there and paste the key. The app tests it at once.
+2. Go back to **Studio**, choose **Write it for me** and type a topic.
+3. Press **Make the video**, or **Show me the script first** if you want to read and change it.
+
+Never paste a key anywhere except on the Setup page.
+
+## 4. When it is ready
+
+- Watch it to the end. Look at **Facts to check yourself**.
+- **Save video**, **Save subtitles** and **Save credits** put the files on your PC. Paste the credits into your YouTube description.
+- **Change the words** puts the text back into the form. **Look for photos again** searches once more.
+
+Upload to YouTube from inside the app is the next thing being built.
+
+## 5. If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| Drawn backgrounds instead of photos | The photo sites were busy. Press **Look for photos again** a few minutes later, or add a free Pixabay key |
+| Photos that do not fit | Name them yourself in `[ … ]`, in English, with things a camera can see |
+| “No writer could finish the script” | The free limit is used up. Add a second writing key in Setup, or try again later |
+| “The voice did not answer” | Check the internet connection and press **Continue** |
+| “TubeKarigar is not answering” | The black window was closed. Open TubeKarigar again. Your videos are still there |
+
+## 6. Where things are
+
+Your videos and settings are in the folder `%LOCALAPPDATA%\Programs\TubeKarigar\data`: paste that into the address bar of a Windows folder. Copy the folder to keep a backup. Installing a new version or removing the app leaves it alone. Keys do not work on another PC: add them there again.

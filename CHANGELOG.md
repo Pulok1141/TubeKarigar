@@ -1,0 +1,17 @@
+# Changes
+
+## 0.1.0
+
+- Videos about any topic, written by a free AI from Wikipedia facts and checked a second time.
+- Videos from your own words, with no key.
+- The script can be read and changed before the video is made.
+- 75 languages and 309 voices, with captions in every script.
+- Photos from Wikimedia Commons, Openverse, Pixabay and Pexels, with a licence record and credits.
+- Shorts and normal videos, captions that light up word by word, on-screen headings.
+- Nine checks on every finished video.
+- A setup page that tests every key.
+- Stop, continue and “Look for photos again”.
+- The website makes videos too, inside your own browser, on a phone or a computer.
+- One file, `TubeKarigar-Setup.exe`, installs the Windows app with everything it needs.
+- Videos of any length up to about two hours.
+- Voice: twice the sound quality, human pauses, spoken signs and units, correct Bangla years, and a box for names the voice says wrong.

@@ -1,0 +1,25 @@
+name: listen to the voices
+# By hand: speech recognition hears what the voices say in every language. Needs the internet, so it is not part of the tests.
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  listen:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - shell: bash
+        run: |
+          curl -sSL -o m.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2
+          tar xjf m.tar.bz2 && rm m.tar.bz2
+          PYTHONUTF8=1 python tools/listen.py sherpa-onnx-whisper-turbo ${{ matrix.part }} 5

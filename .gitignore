@@ -1,0 +1,10 @@
+data/
+build/
+TubeKarigar-Setup.exe
+.claude/
+models/
+.venv/
+.cache/
+__pycache__/
+*.pyc
+.pytest_cache/

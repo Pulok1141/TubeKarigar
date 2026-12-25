@@ -1,0 +1,168 @@
+"""The whole journey of one video, step by step."""
+from __future__ import annotations
+
+import shutil
+import threading
+from pathlib import Path
+
+from . import pictures, render, voice, writer
+from .captions import plan_shots
+from .jobs import Job
+from .text import MOST_LETTERS, nfc, parse_script, split_sentences, tidy
+from .util import DATA, Problem, file_digest, log, read_json, write_json
+
+
+def music_file() -> Path | None:
+    """Your own free-to-use track, if you put one in data/music."""
+    folder = DATA / "music"
+    found = sorted(p for p in folder.glob("*") if p.suffix.lower() in (".mp3", ".wav", ".m4a", ".ogg", ".flac")) if folder.exists() else []
+    return found[0] if found else None
+
+
+def topic_options(b: dict, fmt: str) -> dict:
+    """What the page sent for “write it for me”, checked. Raises Problem with plain words."""
+    topic = " ".join(tidy(str(b.get("topic") or "")).split())
+    if not any(c.isalnum() for c in topic):
+        raise Problem("Type a topic first.")
+    if len(topic) > 400:
+        raise Problem("That topic is long. Shorten it to one or two sentences, or use “My own words” instead.")
+    kind, seconds = b.get("kind") or "explain", b.get("seconds") or writer.LENGTHS[fmt][1]
+    if kind not in writer.KINDS or seconds not in writer.LENGTHS[fmt]:
+        raise Problem("Choose a kind of video and a length.")
+    if not writer.ready():
+        raise Problem("To write about a topic, add one free writing key under Setup first. Or paste your own words: that needs no key.")
+    return {"topic": topic, "kind": kind, "seconds": seconds}
+
+
+def words_options(b: dict, language: str) -> dict:
+    """What the page sent for “my own words”, checked."""
+    text = tidy(str(b.get("text") or ""))
+    if len(text) > MOST_LETTERS:
+        raise Problem(f"That is {len(text):,} letters. The most for one video is {MOST_LETTERS:,}, about two hours. Make two videos from it.")
+    if not parse_script(text, language):
+        raise Problem("Write or paste the words for your video first.")
+    return {"title": " ".join(tidy(str(b.get("title") or "")).split())[:100], "text": text,
+            "pictures": " ".join(tidy(str(b.get("pictures") or "")).split())[:200],
+            "claims": [str(c)[:200] for c in b.get("claims") or [] if isinstance(c, str)][:30],
+            "sources": [{"title": str(s.get("title"))[:200], "page": str(s.get("page"))[:400]} for s in b.get("sources") or []
+                        if isinstance(s, dict) and str(s.get("page")).startswith("https://")][:40]}
+
+
+def new_video(fmt: str, wanted: str, kind: str, options: dict) -> Job:
+    """The voice decides the language. kind: “topic” (the script is written for you) or “words” (your own text)."""
+    language = voice.VOICES[wanted]["language"]
+    if kind == "words" and not options["title"]:
+        first = split_sentences(options["text"].split("]\n")[-1].lstrip("# "))[0]
+        options["title"] = first if len(first) <= 70 else first[:67].rstrip() + "…"
+    return Job.create(options.get("title") or options["topic"], language, fmt, kind, {**options, "voice": wanted})
+
+
+def own_words(options: dict, language: str, check) -> dict:
+    """Your text as scenes. Picture searches come from your [marks], your picture words, a writing key, or the title."""
+    scenes = parse_script(options["text"], language)
+    wished = [w.strip() for w in options["pictures"].replace("،", ",").replace("、", ",").split(",") if w.strip()]
+    if language != "en":  # photo sites know English words best
+        wished = [e for w in wished for e in ([w] if w.isascii() else pictures.articles(w, language)[:1] or [w])]
+    bare = [s for s in scenes if not s["search"]]
+    found: list[list[str]] = []
+    if bare and writer.ready():
+        try:
+            found = writer.picture_words(bare, options["title"], check)
+        except Problem as e:
+            log.info("no picture words from a writer: %s", e)
+    for i, s in enumerate(bare):
+        turned = wished[i % len(wished):] + wished[:i % len(wished)] if wished else []  # every scene starts with another wish
+        s["search"] = [*turned, *(found[i] if found else [])]
+    title = options["title"]
+    names = pictures.articles(title, language)
+    for s in scenes:  # last resort: what the title is about, then the title itself
+        s["spare"] = [q for q in dict.fromkeys([*names, title]) if q not in s["search"]]
+    return {"title": options["title"], "scenes": scenes, "check_claims": options.get("claims") or [], "sources": options.get("sources") or [], "writer": None}
+
+
+def _quietly(work, *args) -> None:
+    try:
+        work(*args)
+    except BaseException as e:  # only a head start: the real step does the work again and explains any problem
+        log.info("%s ended early: %s", work.__name__, type(e).__name__)
+
+
+def make(job: Job, check) -> None:
+    over = threading.Event()
+    try:
+        _make(job, check, over)
+    finally:
+        over.set()  # a search still running in the background ends with its video, and never holds up the next one
+
+
+def _make(job: Job, check, over: threading.Event) -> None:
+    folder, fmt, language, options = job.dir, job.state["format"], job.state["language"], job.state["options"]
+
+    def tick(step: str):
+        return lambda done, total, text="": job.progress(step, done, total, text)
+
+    # 1. script
+    def write_script():
+        if job.state["kind"] == "topic":
+            d = writer.write(options["topic"], language, options["seconds"], options["kind"], check, tick("script"), keep=folder / "chapters")
+            job.update(title=d["title"])
+        elif job.state["kind"] == "words":
+            d = own_words(options, language, check)
+        else:
+            raise Problem("This video was started by an older version. Please start a new one.")
+        write_json(folder / "script.json", {**d, "language": language})
+        return f"{len(d['scenes'])} scenes" + (f", written by {d['writer']}" if d["writer"] else "")
+    job.step("script", [job.state["kind"], language, {k: v for k, v in options.items() if k != "voice"}], ["script.json"], write_script)
+    check()
+    script = read_json(folder / "script.json")
+    if not script or not script.get("scenes"):
+        job.forget("script")
+        raise Problem("The script file was damaged. Press Continue to make it again.")
+    scenes = script["scenes"]
+    says = [nfc(s["say"]) for s in scenes]
+
+    # 2. voice
+    def speak():
+        r = voice.speak_scenes(folder, scenes, language, fmt, options.get("voice", ""), check, tick("voice"))
+        voice.release_offline()
+        return f"{r['name']}, {r['duration']:.0f} seconds"
+    def still_wanted():
+        check()
+        if over.is_set():
+            raise Problem("The video has ended.")
+    early = threading.Thread(target=_quietly, args=(pictures.warm_up, scenes, fmt, still_wanted), name="early-search", daemon=True)
+    if job.state["steps"]["pictures"]["status"] != "done":
+        early.start()
+    job.step("voice", [says, language, fmt, options.get("voice"), voice.own_words(language)], ["voice.wav", "voice.json"], speak)
+    check()
+    spoken = read_json(folder / "voice.json")
+
+    # 3. pictures
+    shots = plan_shots(spoken, fmt)
+    while early.is_alive():
+        check()
+        early.join(0.25)
+
+    def find():
+        r = pictures.choose(folder, scenes, shots, fmt, check, tick("pictures"), script.get("sources"))
+        n = sum(s["picture"]["licence"] == "Own work" for s in r)
+        return f"{len(r) - n} photos" + (f", {n} drawn backgrounds" if n else "")
+    job.step("pictures", [shots, [[s.get("search"), s.get("spare")] for s in scenes], fmt], ["pictures.json", "credits.txt"], find)
+    check()
+    chosen = read_json(folder / "pictures.json")["shots"]
+
+    # 4. render, then look at the result
+    need = spoken["duration"] * 1_600_000 + 500_000_000  # the shots, the sound and the finished file, side by side for a moment
+    if (free := shutil.disk_usage(DATA).free) < need and job.state["steps"]["render"]["status"] != "done":
+        raise Problem(f"This video needs about {need / 1e9:.1f} GB of free space, and there are {free / 1e9:.1f} GB. Make some room, for example with “Clean up” under Setup, then press Continue.")
+    music = music_file()
+
+    def build():
+        r = render.render(folder, scenes, spoken, chosen, fmt, music, check, tick("render"))
+        job.progress("render", len(chosen), len(chosen), "check")
+        checks = render.inspect(folder, spoken, chosen, fmt, [s.get("key") or "" for s in scenes])
+        bad = [c["name"] for c in checks if not c["ok"]]
+        return f"{len(chosen)} shots" + (f", look at: {', '.join(bad)}" if bad else ", all checks passed") + \
+               (f", {r['reused']} reused" if r["reused"] else "")
+    job.step("render", [render.VERSION, chosen, spoken, [s.get("key") for s in scenes], fmt, file_digest(music) if music else None],
+             ["final.mp4", "audio.mp3", "captions.srt", "poster.jpg", "checks.json"], build)

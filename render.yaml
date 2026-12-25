@@ -1,0 +1,14 @@
+# The same website a second time, on Render's free plan. The voice still comes from Vercel. See site/vercel.json for the first one.
+services:
+  - type: web
+    name: tubekarigar
+    runtime: static
+    buildCommand: sed -i 's#name="voice" content=""#name="voice" content="https://tubekarigar.vercel.app/api/voice"#' site/make/index.html
+    staticPublishPath: ./site
+    buildFilter:
+      paths: [site/**, render.yaml]
+    headers:
+      - {path: /*, name: Content-Security-Policy, value: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' https://tubekarigar.vercel.app https://*.wikipedia.org https://commons.wikimedia.org https://upload.wikimedia.org https://thumb.wikimedia.org https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
+      - {path: /*, name: X-Content-Type-Options, value: nosniff}
+      - {path: /*, name: Referrer-Policy, value: strict-origin-when-cross-origin}
+      - {path: /*, name: Permissions-Policy, value: "camera=(), microphone=(), geolocation=()"}

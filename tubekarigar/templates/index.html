@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TubeKarigar</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css?v={{ version }}">
+<script src="/static/theme.js?v={{ version }}"></script>
+<script src="/static/loom.js?v={{ version }}" defer></script>
+<script src="/static/app.js?v={{ version }}" defer></script>
+</head>
+<body>
+<canvas id="loom" aria-hidden="true"></canvas>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#studio" aria-label="TubeKarigar, go to Studio">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="w0" gradientUnits="userSpaceOnUse" x1="5.8" y1="10.9" x2="22.6" y2="20.9"><stop stop-color="#c1102b"/><stop offset=".45" stop-color="#ff4058"/><stop offset="1" stop-color="#a50c23"/></linearGradient><linearGradient id="w1" gradientUnits="userSpaceOnUse" x1="5.8" y1="27.0" x2="22.6" y2="37.0"><stop stop-color="#c1102b"/><stop offset=".45" stop-color="#ff4058"/><stop offset="1" stop-color="#a50c23"/></linearGradient><linearGradient id="w2" gradientUnits="userSpaceOnUse" x1="19.3" y1="28.9" x2="36.1" y2="18.9"><stop stop-color="#b27a26"/><stop offset=".45" stop-color="#ffe3a6"/><stop offset="1" stop-color="#a06a1c"/></linearGradient><linearGradient id="w3" gradientUnits="userSpaceOnUse" x1="5.8" y1="43.1" x2="22.6" y2="53.1"><stop stop-color="#c1102b"/><stop offset=".45" stop-color="#ff4058"/><stop offset="1" stop-color="#a50c23"/></linearGradient><linearGradient id="w4" gradientUnits="userSpaceOnUse" x1="19.3" y1="45.1" x2="36.1" y2="35.1"><stop stop-color="#b27a26"/><stop offset=".45" stop-color="#ffe3a6"/><stop offset="1" stop-color="#a06a1c"/></linearGradient><linearGradient id="w5" gradientUnits="userSpaceOnUse" x1="32.8" y1="27.0" x2="49.6" y2="37.0"><stop stop-color="#c1102b"/><stop offset=".45" stop-color="#ff4058"/><stop offset="1" stop-color="#ff4058"/></linearGradient><linearGradient id="wk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2b0d13"/><stop offset="1" stop-color="#0b0607"/></linearGradient></defs><rect width="64" height="64" rx="17" fill="url(#wk)"/><g class="ribbons" stroke-width="1.4" stroke-linejoin="round"><path fill="url(#w0)" stroke="url(#w0)" d="M14.20 22.00L16.77 23.53L27.03 17.40L14.20 9.74Z"/><path fill="url(#w1)" stroke="url(#w1)" d="M14.20 38.13L16.76 39.66L27.02 33.53L14.20 25.87Z"/><path fill="url(#w2)" stroke="url(#w2)" d="M14.87 25.47L29.32 16.83L39.58 22.97L25.13 31.60Z"/><path fill="url(#w3)" stroke="url(#w3)" d="M14.20 54.26L15.82 55.23L26.08 49.10L14.20 42.00Z"/><path fill="url(#w4)" stroke="url(#w4)" d="M14.88 41.60L30.26 32.40L40.52 38.53L25.13 47.73Z"/><path fill="url(#w5)" stroke="url(#w5)" d="M28.37 30.47L42.82 39.10L53.08 32.97L38.63 24.34Z"/></g></svg>
+    <span>TubeKarigar</span>
+  </a>
+  <nav aria-label="Main">
+    <a href="#studio" data-nav="studio">Studio</a>
+    <a href="#setup" data-nav="setup">Setup<span class="count" id="nav-count" hidden></span></a>
+  </nav>
+  <button class="quiet" id="theme" type="button"></button>
+</header>
+<p class="lost" id="lost" role="status" hidden>TubeKarigar has stopped. Open TubeKarigar again and this page will reconnect by itself.</p>
+<main id="main" tabindex="-1">
+  <section id="view-studio" aria-label="Studio" hidden></section>
+  <section id="view-setup" aria-label="Setup" hidden></section>
+  <div id="loading" class="skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
+  <noscript>TubeKarigar needs JavaScript turned on.</noscript>
+</main>
+<p id="live" class="sr" role="status" aria-live="polite"></p>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
