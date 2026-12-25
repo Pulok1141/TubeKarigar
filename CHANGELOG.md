@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.1
+
+- Inuktitut speaks now. The voice library refused the short names of its four voices.
+- A voice that has gone quiet is replaced after about 25 seconds instead of more than a minute. Danish and Greek start with a voice that answers.
+- Photos of soldiers and warships come last unless the video is about them.
+
 ## 0.1.0
 
 - Videos about any topic, written by a free AI from Wikipedia facts and checked a second time.
