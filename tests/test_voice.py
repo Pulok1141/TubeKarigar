@@ -73,3 +73,11 @@ def test_natural_pauses_and_music_like_sound_stay():
     assert len(new) == len(pcm) and moved == times
     pcm = sound(2)  # no silence at all
     assert len(voice.breathe(pcm, [(0, .5), (1.5, 2)], words, "short")[0]) == len(pcm)
+
+
+def test_a_child_never_stands_in_for_an_adult():
+    kids = {v for v, d in languages.VOICES.items() if d["label"].startswith("child")}
+    assert "en-US-AnaNeural" in kids
+    for v, d in languages.VOICES.items():
+        if v not in kids:
+            assert not kids & set(voice.order(d["language"], v)), v

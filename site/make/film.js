@@ -9,7 +9,8 @@ const PALETTES = [[[24, 6, 10], [118, 14, 34], [255, 120, 128]], [[9, 46, 38], [
 // ---------------------------------------------------------------- voice
 
 let service = "/api/voice";
-export async function speak(text, voice, rate, signal) {
+/** “patient” says whether a voice that sends no sound is worth asking again. */
+export async function speak(text, voice, rate, signal, patient = () => false) {
   for (let tries = 0; ; tries++) {
     let r;
     try { r = await fetch(service, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, voice, rate }), signal }); } catch { signal?.throwIfAborted(); }
@@ -21,7 +22,7 @@ export async function speak(text, voice, rate, signal) {
     const other = document.querySelector('meta[name="voice"]')?.content;
     if (other && service !== other && (!r || !type.includes("json"))) { service = other; continue; } // this copy of the site has no voice of its own
     const { error: why = "", silent = false } = type.includes("json") ? await r.json() : {};
-    if (silent || tries >= 2 || (r && [400, 403, 413].includes(r.status))) throw new Error(why || "The voice service did not answer. Check your internet connection and try again.");
+    if ((silent ? !patient() || tries >= 4 : tries >= 2) || (r && [400, 403, 413].includes(r.status))) throw Object.assign(new Error(why || "The voice service did not answer. Check your internet connection and try again."), { silent });
     await wait(r?.status === 429 ? 20000 : 1500 * (tries + 1), signal);
   }
 }
@@ -119,23 +120,28 @@ export function limit(x, gain) {
 
 /** Every scene spoken, placed on one timeline and measured. Only the small MP3 pieces are kept in memory. */
 async function record(scenes, language, voice, format, own, tell, signal) {
+  const all = sisters(voice), quiet = new Set(), kept = new Map(all.map((v) => [v, new Map()]));
   let why;
-  for (const v of sisters(voice)) {
-    try { return { ...await recordWith(scenes, language, v.id, format, own, tell, signal), voice: v }; } catch (e) { signal.throwIfAborted(); why = e; if (!e.voice) throw e; }
-  }
+  const go = async (v) => {
+    try { return { ...await recordWith(scenes, language, v.id, format, own, tell, signal, kept.get(v)), voice: v }; } catch (e) { signal.throwIfAborted(); why = e; if (!e.voice) throw e; if (e.silent) quiet.add(v); else quiet.delete(v); }
+  };
+  for (const v of all) { const r = await go(v); if (r) return r; }
+  // Every voice went quiet: ask them in turns, first the one that could say something. That one also gets more tries
+  for (let round = 0; round < 3; round++) for (const v of [...quiet].sort((a, b) => kept.get(b).size - kept.get(a).size)) { const r = await go(v); if (r) return r; }
   throw why;
 }
 
-async function recordWith(scenes, language, voice, format, own, tell, signal) {
+async function recordWith(scenes, language, voice, format, own, tell, signal, kept) {
   const spoken = [], waiting = [...scenes.entries()];
-  let done = 0;
+  let done = 0, over = false;
   tell("voice", 0, scenes.length);
   await Promise.all([0, 1, 2].map(async () => {
     while (waiting.length) {
       signal.throwIfAborted();
       const [i, s] = waiting.shift(), words = splitWords(s.say, language), gap = joiner(language), groups = aloud(words, language, own), said = groups.map((g) => g[1]);
-      let r;
-      try { r = await speak(said.join(gap), voice, (format === "short" ? 6 : 0) + R.pace[i % R.pace.length], signal); } catch (e) { waiting.length = 0; throw Object.assign(e, { voice: true }); }
+      let r = kept.get(i);
+      try { r ||= await speak(said.join(gap), voice, (format === "short" ? 6 : 0) + R.pace[i % R.pace.length], signal, () => !over && kept.size > 0); } catch (e) { waiting.length = 0; over = true; throw Object.assign(e, { voice: true }); }
+      kept.set(i, r);
       const raw = await pcm(r.bytes), { cuts, moved: times } = breathe(raw, share(groups, align(said, r.events, raw.length / RATE, gap), words), words, format, i), x = without(raw, cuts), a = Math.max(0, Math.round((times[0][0] - 0.06) * RATE)), b = Math.min(x.length, Math.round((times.at(-1)[1] + 0.16) * RATE));
       spoken[i] = { bytes: r.bytes, cuts, a, b, words, times, hops: power(x, a, b) };
       tell("voice", ++done, scenes.length);

@@ -3,7 +3,9 @@
 ## 0.1.1
 
 - Inuktitut speaks now. The voice library refused the short names of its four voices.
-- A voice that has gone quiet is replaced after about 25 seconds instead of more than a minute. Danish and Greek start with a voice that answers.
+- When a voice has gone quiet, another one of the language takes over after about 25 seconds instead of more than a minute. If all of them hesitate, they are asked in turns. A voice that has already spoken in the video is kept as long as possible.
+- Danish and Greek start with a voice that answers.
+- The child's voice Ana is marked as one and never stands in for an adult.
 - Photos of soldiers and warships come last unless the video is about them.
 
 ## 0.1.0

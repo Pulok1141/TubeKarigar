@@ -86,7 +86,7 @@
 {"id": "en-SG-WayneNeural", "name": "Wayne", "gender": "male", "place": "Singapore"},
 {"id": "en-TZ-ElimuNeural", "name": "Elimu", "gender": "male", "place": "Tanzania"},
 {"id": "en-TZ-ImaniNeural", "name": "Imani", "gender": "female", "place": "Tanzania"},
-{"id": "en-US-AnaNeural", "name": "Ana", "gender": "female", "place": "United States"},
+{"id": "en-US-AnaNeural", "name": "Ana", "gender": "child", "place": "United States"},
 {"id": "en-US-AndrewMultilingualNeural", "name": "Andrew", "gender": "male", "place": "United States"},
 {"id": "en-US-AndrewNeural", "name": "Andrew", "gender": "male", "place": "United States"},
 {"id": "en-US-AriaNeural", "name": "Aria", "gender": "female", "place": "United States"},

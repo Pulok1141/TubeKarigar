@@ -36,6 +36,7 @@ EDGE_TIMEOUT = 75
 
 VOICES = {**languages.VOICES,
           "offline-bn": {"name": "Offline Bangla", "language": "bn", "engine": "offline", "label": "backup, robotic"}}
+PATIENCE = 5  # how often a voice that can speak is asked for the same sentence
 SPARE = 2  # how many other natural voices are tried when the chosen one fails
 OFFLINE = {"bn": {
     "folder": "vits-coqui-bn-custom_female",
@@ -113,6 +114,10 @@ def whole(voice: str) -> str:
     """The voice's full name. The library refuses the short names of some languages, such as Inuktitut."""
     place, name = voice.rsplit("-", 1)
     return f"Microsoft Server Speech Text to Speech Voice ({place}, {name})"
+
+
+class Quiet(Problem):
+    """The service took the words and sent no sound: this one voice has a bad hour, the others usually work."""
 
 
 async def _edge_one(text: str, voice: str, rate: str) -> tuple[bytes, list]:
@@ -198,7 +203,7 @@ def edge(text: str, voice: str, language: str, fmt: str, n: int = 0, own=()) -> 
             if attempt < 2:
                 rest(1.5 * (attempt + 1))
     breaker.failed(f"Edge voice {voice}")
-    raise Problem(f"The Edge voice did not answer ({why}).")
+    raise (Quiet if silent else Problem)(f"The Edge voice did not answer ({why}).")
 
 
 _offline_lock = threading.Lock()
@@ -321,34 +326,58 @@ def sample(voice: str, text: str = "") -> Path:
 
 
 def speak_scenes(folder: Path, scenes: list[dict], language: str, fmt: str, wanted: str, check, tick) -> dict:
-    """Speak every scene with one voice. If that voice fails, start again with the next one."""
+    """Speak every scene with one voice. If that voice fails, start again with the next one.
+    A voice that says nothing at all is left quickly, and asked again after the others. One that has already spoken gets more tries."""
     (folder / "voice").mkdir(exist_ok=True)
-    tried, own = [], own_words(language)
+    tried, own, quiet, spoken = {}, own_words(language), set(), set()
 
-    def speak(voice: str, n: int, say: str) -> tuple[np.ndarray, dict]:
+    def speak(voice: str, over: threading.Event, n: int, say: str) -> tuple[np.ndarray, dict]:
         key = digest("voice-6", voice, fmt, language, nfc(say), n % len(PACE), [w for w in own if w[0].casefold() in nfc(say).casefold()])
         wav, meta = folder / "voice" / f"{key}.npy", folder / "voice" / f"{key}.json"
         m = read_json(meta)
         if not (m and wav.exists()):
-            pcm, times, timing = ENGINES[VOICES[voice]["engine"]](say, voice, language, fmt, n, own)
+            for go in range(PATIENCE):
+                try:
+                    pcm, times, timing = ENGINES[VOICES[voice]["engine"]](say, voice, language, fmt, n, own)
+                    break
+                except Quiet:
+                    if go == PATIENCE - 1 or over.is_set() or voice not in spoken:
+                        raise
+                    breaker.worked(f"Edge voice {voice}")  # asked again on purpose, so it must not rest
+                    rest(2.0 * (go + 1))
             sound = io.BytesIO()
             np.save(sound, pcm)
             write_atomic(wav, sound.getvalue())
             m = {"times": times, "timing": timing}
             write_json(meta, m)
+        spoken.add(voice)
         return np.load(wav), m
 
-    for voice in order(language, wanted):
-        info = VOICES[voice]
+    def turns():
+        voices = order(language, wanted)
+        natural = [v for v in voices if VOICES[v]["engine"] == "edge"]
+        yield from natural
+        for _ in range(3):
+            for v in sorted((v for v in natural if v in quiet), key=lambda v: v not in spoken):
+                breaker.worked(f"Edge voice {v}")
+                yield v
+        yield from (v for v in voices if v not in natural)
+
+    for voice in turns():
+        info, over = VOICES[voice], threading.Event()
         try:
             tick(0, len(scenes), info["name"])
-            parts = side_by_side([partial(speak, voice, n, s["say"]) for n, s in enumerate(scenes)], AT_ONCE[info["engine"]], check,
+            parts = side_by_side([partial(speak, voice, over, n, s["say"]) for n, s in enumerate(scenes)], AT_ONCE[info["engine"]], check,
                                  lambda n, name=info["name"]: tick(n, len(scenes), name), patient=False)
-            return _join(folder, scenes, parts, voice, language, fmt, tried)
+            tried.pop(voice, None)
+            return _join(folder, scenes, parts, voice, language, fmt, list(tried.values()))
         except Problem as e:
             log.warning("voice %s gave up: %s", voice, e)
-            tried.append({"voice": info["name"], "why": str(e)})
-    raise Problem("No voice worked. " + " ".join(t["why"] for t in tried))
+            tried[voice] = {"voice": info["name"], "why": str(e)}
+            (quiet.add if isinstance(e, Quiet) else quiet.discard)(voice)
+        finally:
+            over.set()
+    raise Problem("No voice worked. " + " ".join(t["why"] for t in tried.values()))
 
 
 def _join(folder: Path, scenes, parts, voice: str, language: str, fmt: str, tried) -> dict:

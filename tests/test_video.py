@@ -123,6 +123,22 @@ def test_a_broken_voice_is_replaced_for_the_whole_video(fake, quick, monkeypatch
     assert v["name"] == "Tanishaa" and v["tried"][0]["voice"] == "Nabanita"  # the next woman's voice of the language
 
 
+def test_a_hesitating_voice_gets_a_second_chance(fake, quick, monkeypatch):
+    from edge_tts import exceptions
+    good, asked = fakes.fake_edge(), {}
+
+    async def moody(text, name, rate):
+        asked[name, text] = asked.get((name, text), 0) + 1
+        if name != "bn-BD-PradeepNeural" or asked[name, text] < 6:  # one voice answers late, the others never
+            raise exceptions.ConnectionClosedBeforeAudio("closed")
+        return await good(text, name, rate)
+    monkeypatch.setattr(voice, "_edge_one", moody)
+    monkeypatch.setattr(voice, "rest", lambda s: None)
+    monkeypatch.setattr(voice, "order", lambda language, wanted: ["bn-BD-NabanitaNeural", "bn-BD-PradeepNeural"])
+    v = util.read_json(build().dir / "voice.json")
+    assert v["name"] == "Pradeep" and [t["voice"] for t in v["tried"]] == ["Nabanita"]
+
+
 def test_no_voice_at_all_says_what_to_do(fake, quick, monkeypatch):
     monkeypatch.setattr(voice, "_edge_one", fakes.fake_edge(fail=True))
     with pytest.raises(util.Problem, match="offline voice is not installed"):
