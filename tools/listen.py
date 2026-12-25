@@ -1,9 +1,9 @@
-"""Listens to the voices with free speech recognition (Whisper) and compares what it hears with the text. Runs on GitHub, by hand.
+"""Listens to the voices with free speech recognition (Omnilingual ASR, 1,600 languages) and compares what it hears with the text. Runs on GitHub, by hand.
 
     python tools/listen.py <model folder> <part> <parts>
 
 Each language says a sentence or two about tea from its own Wikipedia, twice: as the service sends it, and as TubeKarigar plays it
-(calmer pauses, clearer tone). The second must not be harder to understand than the first. Whisper knows some languages badly, so the
+(calmer pauses, clearer tone). The second must not be harder to understand than the first. The listener makes mistakes of its own, so the
 number alone does not judge a voice; the difference between the two does. Then a few lines with numbers, signs and years are read out."""
 from __future__ import annotations
 
@@ -66,21 +66,15 @@ def tea(names: dict, code: str) -> str:
 
 def main(model: Path, part: int, parts: int) -> int:
     import sherpa_onnx
-    name = lambda what: str(next(iter(sorted(model.glob(f"*{what}.int8.onnx")) or sorted(model.glob(f"*{what}.onnx")))))  # noqa: E731
+    ears = sherpa_onnx.OfflineRecognizer.from_omnilingual_asr_ctc(str(next(model.glob("*.onnx"))), str(model / "tokens.txt"), num_threads=4)
 
-    def heard(pcm: np.ndarray, code: str) -> str:
-        said = []
-        ears = sherpa_onnx.OfflineRecognizer.from_whisper(name("encoder"), name("decoder"), str(next(model.glob("*tokens.txt"))), language={"fil": "tl", "nb": "no"}.get(code, code), num_threads=4)
-        x = pcm.astype(np.float32) / 32768
-        for a in range(0, len(x), 28 * voice.RATE):
-            s = ears.create_stream()
-            s.accept_waveform(voice.RATE, x[a:a + 28 * voice.RATE])
-            ears.decode_stream(s)
-            said.append(s.result.text.strip())
-        return " ".join(said)
-
-    def polish(pcm: np.ndarray) -> np.ndarray:
-        return np.frombuffer(run_ffmpeg(["-f", "s16le", "-ar", str(voice.RATE), "-ac", "1", "-i", "pipe:0", "-af", voice.CLEAR, "-f", "s16le", "-ar", str(voice.RATE), "pipe:1"], stdin=pcm.tobytes(), timeout=60).stdout, dtype=np.int16)
+    def heard(pcm: np.ndarray, polish: bool = True) -> str:
+        x = np.frombuffer(run_ffmpeg(["-f", "s16le", "-ar", str(voice.RATE), "-ac", "1", "-i", "pipe:0", *(["-af", voice.CLEAR] if polish else []), "-f", "s16le", "-ar", "16000", "pipe:1"],
+                                     stdin=pcm.tobytes(), timeout=60).stdout, dtype=np.int16).astype(np.float32) / 32768
+        s = ears.create_stream()
+        s.accept_waveform(16000, x)
+        ears.decode_stream(s)
+        return s.result.text.strip()
 
     names = requests.get("https://www.wikidata.org/w/api.php", timeout=60, headers={"User-Agent": "TubeKarigar-listen/1.0"},
                          params={"action": "wbgetentities", "ids": "Q6097", "props": "sitelinks", "format": "json"}).json()["entities"]["Q6097"]["sitelinks"]
@@ -91,17 +85,20 @@ def main(model: Path, part: int, parts: int) -> int:
             text = tea(names, code) or languages.get(code).hello
             pcm, _, _ = voice.edge(text, v, code, "long")
             raw = voice._to_pcm(asyncio.run(voice._edge_one(text, v, "+0%"))[0])
-            a, b = (distance(plain(text), plain(heard(x, code))) for x in (raw, polish(pcm)))
+            one, two = heard(raw, False), heard(pcm)
+            a, b = distance(plain(text), plain(one)), distance(plain(text), plain(two))
         except Exception as e:  # one language that fails must not hide the others
             print(f"{code:4} {type(e).__name__}: {str(e)[:120]}", flush=True)
             continue
         sums = [sums[0] + a, sums[1] + b, sums[2] + 1]
         print(f"{code:4} {v:34} as sent {a:5.1%}   as played {b:5.1%}   {len(pcm) / voice.RATE:4.1f} s of {len(raw) / voice.RATE:4.1f} s {'  <-- worse' if b > a + 0.06 else ''}", flush=True)
+        if b > 0.3:
+            print(f"       text:  {text}\n       heard: {two}", flush=True)
         if b > a + 0.06:
             worse.append(code)
         if code in SIGNS:
             pcm, _, _ = voice.edge(SIGNS[code], v, code, "long")
-            print(f"       text:  {SIGNS[code]}\n       heard: {heard(polish(pcm), code)}", flush=True)
+            print(f"       text:  {SIGNS[code]}\n       heard: {heard(pcm)}", flush=True)
     print(f"\n{sums[2]} languages. Letters misheard on average: as sent {sums[0] / max(1, sums[2]):.1%}, as played {sums[1] / max(1, sums[2]):.1%}. Worse: {worse or 'none'}")
     return 0
 
