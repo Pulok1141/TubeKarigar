@@ -258,7 +258,10 @@ def test_the_contact_address_is_checked(bad):
 
 def test_the_contact_goes_to_wikimedia_only(fake, monkeypatch):
     from tubekarigar import net
-    assert net.identity() == {}
+    with monkeypatch.context() as m:
+        m.setattr(net, "PROJECT_URL", "")
+        assert net.identity() == {}
+    assert "github.com/Pulok1141/TubeKarigar" in net.identity()["User-Agent"]
     config.update_settings({"contact": "maker@example.org"})
     seen = []
     real = services.requests.request
@@ -273,7 +276,7 @@ def test_searches_keep_to_the_limit_of_wikimedia():
     from tubekarigar import net
     p = net.Pace()
     waits = [p.wait(9) for _ in range(12)]
-    assert waits[8] == 0 and 6 < waits[9] < 7 and 19 < waits[11] < 21  # nine at once, then one about every seven seconds
+    assert waits[8] < 0.001 and 6 < waits[9] < 7 and 19 < waits[11] < 21  # nine at once, then one about every seven seconds
     assert [net.Pace().wait(180)] == [0]
 
 

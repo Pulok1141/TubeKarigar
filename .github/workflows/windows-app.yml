@@ -15,8 +15,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -42,7 +42,7 @@ jobs:
           python tools/try_app.py 0
           if ($LASTEXITCODE) { Get-Content "$app\data\*.log" -Tail 60 -ErrorAction SilentlyContinue; exit 1 }
           if ("${{ inputs.minutes }}" -notin "", "0") { python tools/try_app.py ${{ inputs.minutes }}; if ($LASTEXITCODE) { exit 1 } }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: TubeKarigar-Setup
           path: TubeKarigar-Setup.exe
