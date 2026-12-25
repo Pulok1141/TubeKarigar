@@ -4,3 +4,4 @@ edge-tts==7.4.2
 sherpa-onnx==1.13.8
 imageio-ffmpeg==0.8.2
 numpy==2.5.5
+skia-python==144.1

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import cartoon
 from .captions import FPS, SHAPE, Look, ass_for_shot, events, srt
 from .util import DATA, Problem, digest, ffmpeg_exe, log, read_json, replace_retry, run_ffmpeg, side_by_side, write_atomic, write_json
 from .voice import CLEAR
@@ -200,6 +201,8 @@ def shot_command(n: int, shot: dict, ass: str, work: Path, folder: Path, fmt: st
     else:
         pic, picture = moving(tuple(shot["size"]), box, motion(n, tuple(shot["size"]), box, frames), frames), [*still, "-i", f"../{shot['file']}"]
     burn = f"ass={ass}:fontsdir=fonts:shaping=complex"
+    if "cartoon" in shot:  # the frames come from cartoon.py, one after the other
+        pic, picture = "scale=out_color_matrix=bt709:out_range=tv,setsar=1", ["-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{lay['w']}x{lay['h']}", "-r", str(FPS), "-i", "pipe:0"]
     if lay["kind"] == "full":
         inputs = picture
         graph = f"[0:v]{pic},format=yuv420p,{burn}[v]"
@@ -265,7 +268,7 @@ def render(folder: Path, scenes: list[dict], voice: dict, shots: list[dict], fmt
         cmd = shot_command(n, shot, ass, work, folder, fmt, encoder, f"../shots/{key}.part.mp4")
         for tries in (1, 2):  # the watchdog: a frozen shot is stopped and tried once more
             try:
-                run_ffmpeg(cmd, cwd=work, timeout=60 + (shot["end"] - shot["start"]))
+                run_ffmpeg(cmd, cwd=work, timeout=60 + (shot["end"] - shot["start"]), feed=cartoon.frames(shot, fmt) if "cartoon" in shot else None)
                 break
             except Problem:
                 if tries == 2:
@@ -349,11 +352,11 @@ def inspect(folder: Path, voice: dict, shots: list[dict], fmt: str, keys: list[s
     add("Captions", shown == covered, f"{covered} of {shown} words are highlighted on time")
     add("Letters", not look.missing, f"Every letter can be drawn in {look.font.family}" if not look.missing
         else f"No font on this computer has: {' '.join(look.missing[:12])}")
-    from .pictures import APART, MADE_WITH_AI, allowed
+    from .pictures import APART, CARTOON, MADE_WITH_AI, allowed
     ids = [s["picture"]["id"] for s in shots]
     close = any(x in ids[max(0, i - APART):i] for i, x in enumerate(ids))
     add("No repeated picture", not close, f"{len(set(ids))} different pictures in {len(ids)} shots")
-    bad = [s for s in shots if not (s["picture"]["licence"] in ("Own work", MADE_WITH_AI) or (allowed(s["picture"]["licence"]) and s["picture"]["page"]))]
+    bad = [s for s in shots if not (s["picture"]["licence"] in ("Own work", MADE_WITH_AI, CARTOON) or (allowed(s["picture"]["licence"]) and s["picture"]["page"]))]
     add("Licences", not bad, "Every picture has a free licence on record" if not bad else f"{len(bad)} pictures have no licence record")
     write_json(folder / "checks.json", out)
     return out

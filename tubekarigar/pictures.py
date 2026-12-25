@@ -24,6 +24,7 @@ FREE = re.compile(r"^((CC0( 1\.0)?|Public domain|CC BY \d(\.\d)?)( [a-z]{2,4})?|
 
 
 MADE_WITH_AI = "Made with AI"
+CARTOON, FLUENT = "Cartoon by TubeKarigar", "https://github.com/microsoft/fluentui-emoji"
 
 
 def allowed(licence: str) -> bool:
@@ -652,11 +653,17 @@ def credits(shots: list[dict], sources: list[dict] | None = None) -> str:
         if p["licence"] == MADE_WITH_AI:
             painters.add(f"{p['author'].removeprefix('AI (').removesuffix(')')}, {p['page']}")
             continue
+        if p["licence"] == CARTOON:
+            painters.add(CARTOON)
+            continue
         if (what := p["page"] or p["id"]) in seen or p["licence"] == "Own work":
             continue
         seen.add(what)
         out.append(f"“{p['title']}” by {p['author']} ({p['licence']}) {p['page']}".strip())
     text = ("Pictures:\n" + "\n".join(out) + "\n") if out else "" if painters else "All backgrounds were drawn by TubeKarigar.\n"
+    if CARTOON in painters:
+        painters.remove(CARTOON)
+        text += f"Cartoon drawings: Microsoft Fluent Emoji (MIT licence), {FLUENT}\n"
     if painters:
         text += ("\n" if text else "") + "Some pictures were made with AI: " + "; ".join(sorted(painters)) + "\n"
     if sources:

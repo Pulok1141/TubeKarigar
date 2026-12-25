@@ -2,7 +2,7 @@
 import { R, LANG, VOICES, aloud, joiner, ownList, parseScript, writeScript, splitWords, sentences, spoken, tidy } from "./text.js";
 import { articles } from "./pictures.js";
 import { write, models, pictureWords } from "./write.js";
-import { makeFilm, speak, canRecord, onDisk, pattern, drawEvent, fonts, playable } from "./film.js";
+import { makeFilm, speak, canRecord, onDisk, pattern, drawEvent, fonts, playable, cartoonOf } from "./film.js";
 
 const $ = (s) => document.querySelector(s), panel = $("#panel"), live = $("#live"), head = $("#work h1"), lead = $("#work .lead"), screen = $("#screen");
 function el(tag, props = {}, ...kids) {
@@ -33,17 +33,28 @@ const seconds = () => words().length / ({ zh: 4.4, ja: 6.2, ko: 7 }[F.language] 
 
 // ---------------------------------------------------------------- the preview
 
+let moving = 0;
 async function preview() {
-  const c = $("#film");
+  const c = $("#film"), me = ++moving;
   if (!c || busy) return;
   await fonts();
   const [w, h] = R.shape[F.format], text = words() || F.topic || LANG[F.language].hello, x = c.getContext("2d");
   screen.dataset.shape = F.format;
   c.width = w / 2; c.height = h / 2;
   x.scale(0.5, 0.5);
-  x.drawImage(pattern(0, w, h), 0, 0);
   const all = splitWords(text, F.language), some = all.slice(0, LANG[F.language].spaces ? (F.format === "short" ? 4 : 7) : 8);
-  if (some.length) drawEvent(x, { s: 0, e: 9, words: some, now: Math.min(1, some.length - 1) }, 1, F.language, F.format);
+  const line = () => { if (some.length) drawEvent(x, { s: 0, e: 9, words: some, now: Math.min(1, some.length - 1) }, 1, F.language, F.format); };
+  let scene = null;
+  if (F.show === "cartoon") try { scene = await cartoonOf(all.slice(0, 12), F.title || F.topic, F.language, F.format); } catch { /* the drawn background does as well */ }
+  if (me !== moving || busy) return;
+  if (!scene) { x.drawImage(pattern(0, w, h), 0, 0); return line(); }
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, begun = performance.now();
+  const step = () => {
+    if (me !== moving || busy || !c.isConnected) return;
+    scene(x, still ? 60 : ((performance.now() - begun) / 1000) * 30); line();
+    if (!still && performance.now() - begun < 12000) setTimeout(() => requestAnimationFrame(step), 25); // twelve seconds are enough to see how it moves
+  };
+  step();
 }
 
 // ---------------------------------------------------------------- the form
@@ -132,11 +143,12 @@ function form(focus) {
     el("fieldset", {}, el("legend", {}, "Shape"), el("div", { class: "switch" }, radio("format", "short", "Short", again()), radio("format", "long", "Normal", again()))),
     el("div", { class: "pair roomy" }, tongues, el("div", { class: "beside", style: "align-items:end" }, speakers, listen)),
     note,
-    el("fieldset", {}, el("legend", {}, "What to show"), el("div", { class: "switch four" }, R.shows.map(([k, name]) => radio("show", k, name, again(`#show-${k}`))))),
+    el("fieldset", {}, el("legend", {}, "What to show"), el("div", { class: "switch many" }, R.shows.map(([k, name]) => radio("show", k, name, again(`#show-${k}`))))),
     F.show !== "ai" ? null : pick("look", "Look of the pictures", R.looks.map(([k, name]) => [k, name]), F.look, (v) => set({ look: v })),
     topic || F.show !== "ai" || !key() ? null : wishes("What the pictures should be like", "Optional: the hero is a small red robot, always at night, rainy streets"),
     F.show !== "ai" ? null : el("p", { class: "note" }, `A free AI makes ${R.keyless} pictures for one video, about one a minute, with the small mark of pollinations.ai. The other shots show photos. Its rules ask you to check the licence before you earn money with them.`),
     !["clips", "mixed"].includes(F.show) ? null : el("p", { class: "hint" }, "Free clips come from Wikimedia Commons. Where none fits your words, a photo is shown."),
+    F.show !== "cartoon" ? null : el("p", { class: "hint" }, "Drawn and moved right here, without a key. Each drawing pops in when its word is spoken."),
     rename,
     el("div", { class: "row" }, go)));
   count();
@@ -204,7 +216,7 @@ async function script(button) {
 
 // ---------------------------------------------------------------- making it
 
-const STEPS = { voice: ["Voice", "Recording the voice"], pictures: ["Pictures", "Finding the pictures"], film: ["Video", "Making the video"] };
+const STEPS = { voice: ["Voice", "Recording the voice"], pictures: ["Pictures", "Getting the pictures"], film: ["Video", "Making the video"] };
 
 async function start(button) {
   hush();
@@ -262,7 +274,7 @@ async function hints(scenes, title, language, signal) {
   let found = [];
   if (bare.length && key() && !own.length) try { found = await pictureWords(bare.slice(0, 60), title, key(), signal); } catch { signal.throwIfAborted(); }
   bare.forEach((s, i) => { const k = i % (wishes.length || 1); s.search = [...wishes.slice(k), ...wishes.slice(0, k), ...(found[i] || [])]; });
-  if (own.length && !scenes.some((s) => s.search.length)) return;
+  if (F.show === "cartoon" || (own.length && !scenes.some((s) => s.search.length))) return;
   const names = await articles(title, language, signal);
   for (const s of scenes) s.spare = [...new Set([...names, title])].filter((q) => !s.search.includes(q));
 }
@@ -284,7 +296,7 @@ function ready(f) {
     el("div", { class: "row" }, el("a", { class: "button go", href: url, download: `${name}.mp4` }, "Save the video"), share),
     f.voice.id !== f.wanted.id ? el("p", { class: "note" }, `${f.wanted.name} did not answer today, so ${f.voice.name} speaks in this video.`) : null,
     f.ai ? el("p", { class: "note" }, `${f.ai} ${f.ai > 1 ? "pictures were" : "picture was"} made with AI. When you upload it and they look real, answer “Yes” to YouTube's question about altered or synthetic content.`) : null,
-    F.show !== "photos" && !own.length ? el("p", { class: "hint" }, [f.clips && `${f.clips} moving clips`, f.ai && `${f.ai} AI pictures`, `${f.shots - f.clips - f.ai - f.drawn} photos`].filter(Boolean).join(", ") + "." + (["clips", "mixed"].includes(F.show) && !f.clips ? " No free clip fitted these words. Simple things have the most clips: rain, river, traffic, sea, animals. Your own videos work too." : "") + (F.show === "ai" && f.trouble ? ` ${f.trouble}` : "")) : null,
+    F.show !== "photos" && !own.length ? el("p", { class: "hint" }, [f.clips && `${f.clips} moving clips`, f.ai && `${f.ai} AI pictures`, f.cartoon ? `${f.cartoon} cartoon scenes` : `${f.shots - f.clips - f.ai - f.drawn} photos`].filter(Boolean).join(", ") + "." + (["clips", "mixed"].includes(F.show) && !f.clips ? " No free clip fitted these words. Simple things have the most clips: rain, river, traffic, sea, animals. Your own videos work too." : "") + (F.show === "ai" && f.trouble ? ` ${f.trouble}` : "")) : null,
     f.drawn ? el("p", { class: "note" }, `${f.drawn} of ${f.shots} pictures are drawn backgrounds, because no free photo fitted. Simple English words under “Show pictures of” help most, or use your own photos and videos.`) : null,
     F.claims.length ? el("div", { class: "note" }, el("b", {}, "Check these facts before you publish"), el("ul", { lang: F.language, dir: "auto" }, F.claims.map((c) => el("li", {}, c)))) : null,
     el("label", {}, el("span", {}, "Description for YouTube, with the credits"), text),

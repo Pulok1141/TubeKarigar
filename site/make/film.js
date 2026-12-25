@@ -3,6 +3,7 @@ import { R, LANG, VOICES, splitWords, joiner, align, aloud, share, restAfter, pl
 import { choose, credits, wait } from "./pictures.js";
 import * as clips from "./clips.js";
 import * as paint from "./paint.js";
+import * as cartoon from "./cartoon.js";
 const FPS = 30, RATE = 48000, INK = "#091016", LIT = "#ffc83c", LOUD = -14, CEILING = 0.8;
 const FONT = '"Karigar", "Noto Sans", "Nirmala UI", "Leelawadee UI", "Ebrima", system-ui, sans-serif';
 const CARD = { short: { side: 40, top: 322, tall: 1010 }, long: { side: 90, top: 190, tall: 640 } };
@@ -218,6 +219,7 @@ async function* moments({ track, from, slow }, frames) {
 
 /** Everything about one shot that does not change from frame to frame, drawn once. */
 async function stage(n, shot, photo, format) {
+  if (photo.cartoon) { await cartoon.ready(photo.cartoon); return { cartoon: photo.cartoon, start: shot.start, frames: shot.end - shot.start, format }; }
   const [w, h] = R.shape[format], run = photo.clip && moments(photo.clip, shot.end - shot.start), one = run && (await run.next()).value;
   if (run && !one) throw new Error("A clip could not be read. Please try again, or choose photos.");
   const [bl, bt, br, bb] = photo.clip?.black || [0, 0, 0, 0], seen = one && { x: one.displayWidth * bl, y: one.displayHeight * bt, w: one.displayWidth * (1 - bl - br), h: one.displayHeight * (1 - bt - bb) };
@@ -247,6 +249,7 @@ async function stage(n, shot, photo, format) {
 }
 
 function drawShot(x, s, frame) {
+  if (s.cartoon) return cartoon.draw(x, cartoon.frame(s.cartoon, frame, s.start, s.frames, s.format), s.format);
   const p = Math.min(1, frame / Math.max(1, s.frames - 1)), mix = ([a, b]) => a + (b - a) * p, z = mix(s.move.z), { box, still } = s;
   const vw = box.w / z, vh = box.h / z, sx = still.width / 2 + box.w * mix(s.move.x) - vw / 2, sy = still.height / 2 + box.h * mix(s.move.y) - vh / 2;
   x.save();
@@ -378,6 +381,10 @@ export async function makeFilm({ scenes, language, voice, format, own = [], name
   let ready = new Map(), note = "";
   if (show === "clips" || show === "mixed") ready = await clips.find(m, scenes, shots, all, show === "mixed", tall, told("clip"), signal);
   else if (show === "ai") ({ found: ready, trouble: note } = await paint.find(scenes, shots, { title, look, wishes, key }, tall, told("AI picture"), signal));
+  else if (show === "cartoon") {
+    await cartoon.open(language);
+    ready = new Map(cartoon.plan(scenes, track.scenes, shots, language, title, format).map((c, n) => [n, { cartoon: c, record: { id: `cartoon:${n}`, cartoon: true } }]));
+  }
   for (const o of own) if (o.film) try { o.clip = await clips.open(m, o.film, 1, 0, false); } catch (e) { throw new Error(`“${o.film.name}” could not be used: ${e.message}`); }
   const { photos, trouble } = await choose(scenes, shots, tall, own, ready, told("photo"), signal);
   const reached = new Map();
@@ -432,7 +439,15 @@ export async function makeFilm({ scenes, language, voice, format, own = [], name
   if (blob.size < 20000) throw new Error("The video came out empty. Please try again.");
   tell("film", track.frames, track.frames);
   return { blob, duration: track.duration, width: enc.width, height: enc.height, codec: enc.codec, srt: srt(track.scenes, track.duration, language), credits: credits(photos, sources), trouble: note || trouble, clips: photos.filter((p) => p.clip).length, ai: photos.filter((p) => p.record?.ai).length, voice: track.voice,
-    drawn: photos.filter((p) => p.record?.drawn !== undefined).length, shots: shots.length, frames: track.frames };
+    cartoon: photos.filter((p) => p.cartoon).length, drawn: photos.filter((p) => p.record?.drawn !== undefined).length, shots: shots.length, frames: track.frames };
+}
+
+/** A cartoon scene for the first words, for the small screen beside the form. Returns a function that draws one frame. */
+export async function cartoonOf(words, title, language, format) {
+  await cartoon.open(language);
+  const frames = 150, spoken = [{ words: words.map((t, i) => ({ t, s: 0.2 + i * 0.35, e: 0.5 + i * 0.35 })) }], [scene] = cartoon.plan([{ search: [] }], spoken, [{ scene: 0, start: 0, end: frames }], language, title, format);
+  await cartoon.ready(scene);
+  return (x, f) => cartoon.draw(x, cartoon.frame(scene, f, 0, 1e6, format), format);
 }
 
 /** Can this browser read this video of the visitor? */

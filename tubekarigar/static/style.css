@@ -288,6 +288,6 @@ aside .actions { margin-top: 16px; }
 .finder li[aria-selected=true] b { font-weight: 700; color: var(--gold); }
 .finder li[aria-disabled=true] { opacity: .5; cursor: default; }
 .finder-none { margin: 10px 4px 4px; color: var(--soft); }
-.shape.four { flex-wrap: wrap; }
-.shape.four label { flex: 1 1 46%; }
-@media (min-width: 640px) { .shape.four label { flex: 1 1 0; } }
+.shape.many { flex-wrap: wrap; }
+.shape.many label { flex: 1 1 30%; }
+@media (min-width: 640px) { .shape.many label { flex: 1 1 0; } }

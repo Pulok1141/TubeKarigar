@@ -223,11 +223,12 @@ function newVideo() {
             set({ voice: v, language: to });
             if (moved) { picked = Boolean(F.text || F.topic); redraw("#voice"); }
           } }), listen)),
-      el("fieldset", {}, el("legend", { class: "label" }, "What to show"), el("div", { class: "shape plain four" }, S.choices.shows.map((s) => radio("show", s.id, s.name)))),
+      el("fieldset", {}, el("legend", { class: "label" }, "What to show"), el("div", { class: "shape plain many" }, S.choices.shows.map((s) => radio("show", s.id, s.name)))),
       F.show === "ai" ? el("div", { class: "choices" }, pickOne("Look of the pictures", S.choices.looks.map((l) => [l.id, l.name]), F.look, (v) => set({ look: v }), { id: "look" })) : null,
       F.show === "ai" && !topic && can ? wishes("What the pictures should be like", "Optional: the hero is a small red robot, always at night, rainy streets") : null,
       F.show === "ai" && !S.state.painter ? el("p", { class: "hint" }, `Without a key, an AI makes ${S.choices.keyless} pictures for one video, about one a minute, with the small mark of pollinations.ai. Its rules ask you to check the licence before you earn money with them. With `, el("a", { href: "#setup" }, "a free Cloudflare key"), " there is no mark, every shot gets its own picture, and they may be used commercially.") : null,
       (F.show === "clips" || F.show === "mixed") && !S.state.clip_keys ? el("p", { class: "hint" }, "Without a key, clips come from Wikimedia Commons, which has few of them. Where none fits, a photo is shown. ", el("a", { href: "#setup" }, "A free Pixabay key"), " adds a great many.") : null,
+      F.show === "cartoon" ? el("p", { class: "hint" }, "Drawn and moved by TubeKarigar itself, without a key. Each drawing pops in when its word is spoken.") : null,
       names,
       el("div", { class: "actions" }, go, read))),
     el("div", { class: `phone ${enter && "arrive"}`, id: "preview" }, sample(F.language, F.mode === "topic" ? F.topic : F.text || F.title)));
@@ -324,6 +325,7 @@ function note(job, name, st) {
     if (name === "voice") return `Sentence ${Math.min(p.done + 1, p.total || 1)} of ${p.total || "…"}, ${p.text}`;
     if (name === "pictures" && p.text === "ideas") return "Thinking of pictures";
     if (name === "pictures" && p.text === "clips") return p.done ? `Clip ${Math.min(p.done, p.total)} of ${p.total}` : "Searching for clips";
+    if (name === "pictures" && p.text === "cartoon") return `Cartoon scene ${Math.min(p.done + 1, p.total)} of ${p.total}`;
     if (name === "pictures" && p.text === "ai") return `AI picture ${Math.min(p.done + 1, p.total)} of ${p.total}`;
     if (name === "pictures") return p.total ? `Picture ${Math.min(p.done + 1, p.total)} of ${p.total}` : "";
     if (name === "render") return { shot: `Shot ${p.done + 1} of ${p.total}`, sound: "Mixing the sound", join: "Joining the shots", check: "Checking the result" }[p.text] || "";

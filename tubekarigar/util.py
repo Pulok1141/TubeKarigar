@@ -171,13 +171,36 @@ _NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 _BELOW_NORMAL = 0x00004000 if sys.platform == "win32" else 0
 
 
+def _fed(cmd: list, cwd: Path | None, feed, timeout: float) -> subprocess.CompletedProcess:
+    p = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=_NO_WINDOW | _BELOW_NORMAL)
+    said: list[bytes] = []
+    ear = threading.Thread(target=lambda: said.append(p.stderr.read()), daemon=True)
+    ear.start()
+    until = time.monotonic() + timeout
+    try:
+        with contextlib.suppress(OSError):  # it has stopped listening: its own message says why
+            for piece in feed:
+                p.stdin.write(piece)
+                if time.monotonic() > until:
+                    raise subprocess.TimeoutExpired(cmd, timeout)
+        with contextlib.suppress(OSError):
+            p.stdin.close()
+        p.wait(max(1, until - time.monotonic()))
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+        ear.join(5)
+    return subprocess.CompletedProcess(cmd, p.returncode, b"", b"".join(said))
+
+
 def run_ffmpeg(args: list[str], cwd: Path | None = None, timeout: float = 600,
                stdin: bytes | None = None, loglevel: str = "error",
-               quiet: bool = False) -> subprocess.CompletedProcess:
-    """Run FFmpeg without a shell. Raises Problem with the last error line if it fails."""
-    cmd = [ffmpeg_exe(), "-hide_banner", "-nostdin" if stdin is None else "-y", "-y", "-v", loglevel, *map(str, args)]
+               quiet: bool = False, feed=None) -> subprocess.CompletedProcess:
+    """Run FFmpeg without a shell. Raises Problem with the last error line if it fails. feed: pieces for its input, made one by one."""
+    cmd = [ffmpeg_exe(), "-hide_banner", "-nostdin" if stdin is None and feed is None else "-y", "-y", "-v", loglevel, *map(str, args)]
     try:
-        p = subprocess.run(cmd, cwd=cwd, input=stdin, capture_output=True, timeout=timeout,
+        p = _fed(cmd, cwd, feed, timeout) if feed is not None else subprocess.run(cmd, cwd=cwd, input=stdin, capture_output=True, timeout=timeout,
                            stdin=subprocess.DEVNULL if stdin is None else None,
                            creationflags=_NO_WINDOW | _BELOW_NORMAL)
     except subprocess.TimeoutExpired:

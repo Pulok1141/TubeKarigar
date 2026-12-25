@@ -1,6 +1,6 @@
 """The web edition uses the same rules as the Windows app. This writes them to site/make, and can show the site here.
 
-    python tools/site.py            write rules.json, guess.js and pick.js
+    python tools/site.py            write rules.json, guess.js, pick.js and the cartoon drawings
     python tools/site.py serve      also open the site on http://127.0.0.1:8770, with its voice service
 """
 from __future__ import annotations
@@ -61,6 +61,25 @@ def same_files() -> dict[Path, str]:
     return {SITE / "make" / name: (ROOT / "tubekarigar" / "static" / name).read_text("utf-8") for name in ("guess.js", "pick.js")}
 
 
+def art() -> dict[str, bytes]:
+    """The drawings, the scenery, the word lists and the rules of the cartoon films."""
+    from tubekarigar import cartoon
+    files = {p.relative_to(cartoon.ART).as_posix(): p.read_bytes() for p in cartoon.ART.rglob("*") if p.is_file()}
+    return {**files, "cartoon.json": (json.dumps(cartoon.rules(), ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n").encode()}
+
+
+def write_art() -> None:
+    home, wanted = SITE / "make" / "art", art()
+    for name, content in wanted.items():
+        file = home / name
+        if not file.exists() or file.read_bytes() != content:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(content)
+    for old in home.rglob("*"):
+        if old.is_file() and old.relative_to(home).as_posix() not in wanted:
+            old.unlink()
+
+
 def serve(port: int = 8770) -> None:
     sys.path.insert(0, str(SITE / "api"))
     import voice
@@ -93,5 +112,6 @@ def serve(port: int = 8770) -> None:
 if __name__ == "__main__":
     for file, text in {SITE / "make" / "rules.json": write(), **same_files()}.items():
         file.write_text(text, "utf-8", newline="\n")
+    write_art()
     if sys.argv[1:] == ["serve"]:
         serve()

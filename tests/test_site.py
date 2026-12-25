@@ -30,6 +30,10 @@ def test_the_website_has_the_newest_rules():
     assert (ROOT / "site/make/rules.json").read_text("utf-8") == load_site().write(), "Run: python tools/site.py"
     for file, content in load_site().same_files().items():
         assert file.read_text("utf-8") == content, "Run: python tools/site.py"
+    home, ours = ROOT / "site/make/art", load_site().art()
+    assert {p.relative_to(home).as_posix() for p in home.rglob("*") if p.is_file()} == set(ours), "Run: python tools/site.py"
+    for name, content in ours.items():
+        assert (home / name).read_bytes().replace(b"\r\n", b"\n") == content.replace(b"\r\n", b"\n"), "Run: python tools/site.py"
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node")

@@ -5,14 +5,14 @@ import shutil
 import threading
 from pathlib import Path
 
-from . import clips, painter, pictures, render, voice, writer
+from . import cartoon, clips, painter, pictures, render, voice, writer
 from .captions import plan_shots
 from .jobs import Job
 from .text import MOST_LETTERS, nfc, parse_script, split_sentences, tidy
 from .util import DATA, Problem, file_digest, log, read_json, write_json
 
 
-SHOWS = {"photos": "Photos", "clips": "Moving clips", "mixed": "Both", "ai": "AI pictures"}  # what fills the screen
+SHOWS = {"photos": "Photos", "clips": "Moving clips", "mixed": "Both", "ai": "AI pictures", "cartoon": "Cartoon"}  # what fills the screen
 
 
 def music_file() -> Path | None:
@@ -156,6 +156,9 @@ def _make(job: Job, check, over: threading.Event) -> None:
         early.join(0.25)
 
     def find():
+        if show == "cartoon":
+            r = cartoon.find(folder, scenes, spoken, shots, fmt, script["title"], script.get("sources"), check, tick("pictures"))
+            return f"{len(r)} cartoon scene{'s' if len(r) != 1 else ''}"
         ready, note = {}, ""
         if show in ("clips", "mixed"):
             ready = clips.find(scenes, shots, show == "mixed", fmt, check, tick("pictures"))
@@ -165,7 +168,7 @@ def _make(job: Job, check, over: threading.Event) -> None:
         n, moving, ai = (sum(1 for s in r if test(s)) for test in (lambda s: s["picture"]["licence"] == "Own work", lambda s: "clip" in s, lambda s: s["picture"]["licence"] == pictures.MADE_WITH_AI))
         parts = [(moving, "moving clip"), (ai, "AI picture"), (len(r) - n - moving - ai, "photo"), (n, "drawn background")]
         return ", ".join(f"{k} {what}{'s' if k != 1 else ''}" for k, what in parts if k)
-    how = [] if show == "photos" else [show, *([look, wishes, painter.ready()] if show == "ai" else [])]
+    how = [] if show == "photos" else [show, *([look, wishes, painter.ready()] if show == "ai" else [cartoon.VERSION, spoken["scenes"], script["title"]] if show == "cartoon" else [])]
     job.step("pictures", [shots, [[s.get("search"), s.get("spare")] for s in scenes], fmt, *how], ["pictures.json", "credits.txt"], find)
     check()
     chosen = read_json(folder / "pictures.json")["shots"]

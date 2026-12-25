@@ -141,7 +141,7 @@ export async function choose(scenes, shots, tall, own, ready, tell, signal) {
   for (const [n, shot] of shots.entries()) {
     signal?.throwIfAborted();
     tell(n, shots.length);
-    if (own.length && (n < own.length || !scenes[shot.scene].search?.length)) { out.push({ ...own[n % own.length], record: null }); continue; }
+    if (own.length && (n < own.length || !(ready.get(n)?.cartoon || scenes[shot.scene].search?.length))) { out.push({ ...own[n % own.length], record: null }); continue; }
     if (ready.has(n)) { out.push(ready.get(n)); continue; }
     let got = null, spare = null, graphics = 0;
     for await (const r of from(scenes[shot.scene])) {
@@ -173,5 +173,6 @@ export async function choose(scenes, shots, tall, own, ready, tell, signal) {
 export function credits(photos, sources = []) {
   const seen = new Map(photos.filter((p) => p.record?.page && !p.record.ai).map((p) => [p.record.id, p.record])), painter = photos.find((p) => p.record?.ai)?.record;
   const lines = [...seen.values()].map((r) => `“${r.title}” by ${r.author} (${r.licence}) ${r.page}`);
-  return (lines.length ? `Pictures:\n${lines.join("\n")}\n` : "") + (painter ? `${lines.length ? "\n" : ""}Some pictures were made with AI: ${painter.author.slice(4, -1)}, ${painter.page}\n` : "") + (sources.length ? `\nRead more:\n${sources.map((s) => `${s.title}: ${s.page}`).join("\n")}\n` : "");
+  const cartoon = photos.some((p) => p.cartoon) ? `${lines.length ? "\n" : ""}Cartoon drawings: Microsoft Fluent Emoji (MIT licence), https://github.com/microsoft/fluentui-emoji\n` : "";
+  return (lines.length ? `Pictures:\n${lines.join("\n")}\n` : "") + cartoon + (painter ? `${lines.length ? "\n" : ""}Some pictures were made with AI: ${painter.author.slice(4, -1)}, ${painter.page}\n` : "") + (sources.length ? `\nRead more:\n${sources.map((s) => `${s.title}: ${s.page}`).join("\n")}\n` : "");
 }
