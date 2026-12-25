@@ -99,6 +99,7 @@ const F = { ...blank };
 try { Object.assign(F, JSON.parse(localStorage.getItem("draft") || "{}")); } catch { /* private window */ }
 const keep = () => { try { localStorage.setItem("draft", JSON.stringify(F)); } catch { /* private window */ } };
 const set = (changes) => { Object.assign(F, changes); keep(); };
+let picked = false;  // the language was chosen by hand for the text that is there now
 const tongue = (id = F.language) => S.choices.languages.find((l) => l.id === id) || S.choices.languages.find((l) => l.id === "en");
 const voicesOf = (id) => S.choices.voices.filter((v) => v.language === id);
 
@@ -140,7 +141,20 @@ function newVideo() {
   const radio = (name, id, text, cls) => el("label", { class: cls || id }, el("input", { type: "radio", name, value: id, checked: F[name] === id, id: `${name}-${id}`,
     onchange: () => { set({ [name]: id }); redraw(`#${name}-${id}`); } }), el("span", {}, text));
   const flow = { dir: lang.rtl ? "rtl" : "auto", lang: lang.id, spellcheck: false };
-  const typed = (key, more) => (e) => { set({ [key]: e.target.value }); preview(); if (more) more(); };
+  const follow = (e) => { // the language follows the letters, unless it was chosen for this very text
+    const box = e.target, at = [box.selectionStart, box.selectionEnd, box.scrollTop], here = navigator.languages.map((l) => l.toLowerCase().split("-")[0]);
+    if (box.value.trim().length < 2) picked = false;
+    const to = picked || e.isComposing ? F.language : languageOf(box.value, F.language, here);
+    if (to === F.language || !voicesOf(to).length) return;
+    hush();
+    set({ language: to, voice: "" });
+    redraw(`#${box.id}`);
+    const now = $(`#${box.id}`);
+    now.setSelectionRange(at[0], at[1]);
+    now.scrollTop = at[2];
+    toast(`Language changed to ${tongue().name}, to match your words.`);
+  };
+  const typed = (key, more) => (e) => { set({ [key]: e.target.value }); preview(); if (more) more(); if (key === "text" || key === "topic") follow(e); };
   const tally = el("p", { class: "soft small num", id: "tally" });
   const count = () => { tally.textContent = howLong(); };
 
@@ -195,7 +209,7 @@ function newVideo() {
       about,
       el("div", { class: "choices" },
         el("fieldset", {}, el("legend", { class: "label" }, "Shape"), el("div", { class: "shape" }, radio("format", "short", "Short"), radio("format", "long", "Normal"))),
-        pickOne("Language", S.choices.languages.map((l) => [l.id, l.native === l.name ? l.name : `${l.name} (${l.native})`]), F.language, (v) => { hush(); set({ language: v, voice: "" }); redraw("#language"); }, { id: "language" }),
+        pickOne("Language", S.choices.languages.map((l) => [l.id, l.native === l.name ? l.name : `${l.name} (${l.native})`]), F.language, (v) => { hush(); set({ language: v, voice: "" }); picked = Boolean(F.text || F.topic); redraw("#language"); }, { id: "language" }),
         el("div", { class: "voice" }, pickOne("Voice", voicesOf(F.language).map((v) => [v.id, `${v.name}, ${v.label}${v.offline && !S.state.offline.ready ? " (not installed)" : ""}`, v.offline && !S.state.offline.ready]),
           F.voice, (v) => { hush(); set({ voice: v }); }, { id: "voice" }), listen)),
       names,

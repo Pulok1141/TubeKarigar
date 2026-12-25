@@ -22,10 +22,11 @@ DisableReadyPage=yes
 DisableFinishedPage=yes
 CloseApplications=force
 WizardStyle=modern
-SetupIconFile=..\assets\tubekarigar.ico
+SetupIconFile=..\..\assets\tubekarigar.ico
 UninstallDisplayIcon={app}\assets\tubekarigar.ico
+; the paths below, and the icon above, start at SourceDir
 SourceDir=..\build\app
-OutputDir=..
+OutputDir=..\..
 OutputBaseFilename=TubeKarigar-Setup
 Compression=lzma2/max
 SolidCompression=yes

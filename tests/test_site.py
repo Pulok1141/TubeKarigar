@@ -12,6 +12,7 @@ from tubekarigar.aloud import aloud, own_list
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "site" / "api")]
+LATIN = "af sq az bs ca hr cs da nl en et fil fi fr gl de hu is id ga it jv lv lt ms mt nb pl pt ro sk sl so es su sw sv tr uz vi cy zu".split()
 OWN = "Worcester = Wooster\nNew Delhi = Noo Dellee\nNASA = Nassa"
 HARD = ["১৯৭১ সালে দাম ৳৩.৫ কোটি, ৫–১০ কিমি, −২০ °C & ১০%। NASA-র YouTube!", "In 1985, NASA's Dr. Lee (from Worcester) spent $2.5 million – why? He had 5 – 10 men & 3–1 odds.",
         "Am 6. Mai 1914–1918, −3 Grad, Tel. 017-4456. $20 mil, 7 km/h, 7 km.", "[old boat, river]\n# Heading\nFirst line. Second line!\n\nNew part 🎉 *bold*.", "2024-12-26 & A&B, 1,20,000 or 10.000–20.000, €20."]
@@ -27,6 +28,23 @@ def load_site():
 
 def test_the_website_has_the_newest_rules():
     assert (ROOT / "site/make/rules.json").read_text("utf-8") == load_site().write(), "Run: python tools/site.py"
+    for file, content in load_site().same_files().items():
+        assert file.read_text("utf-8") == content, "Run: python tools/site.py"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_pasted_words_choose_their_language():
+    """English is chosen, somebody pastes another alphabet: the language must follow. Latin letters never change a Latin language."""
+    ask = [[v.hello, "en", []] for v in languages.LANGUAGES.values()] + [[v.hello, k, []] for k, v in languages.LANGUAGES.items()]
+    more = {"bn": ["Coffee smells better", "bn", ["fr"], "fr"], "mixed": ["আমার iPhone 15 Pro Max কেনা", "en", [], "bn"], "marks": ["# শিরোনাম\n[tea garden, boats, river]\nচায়ের দেশে", "en", [], "bn"],
+            "kana": ["東京は大きい", "en", [], "ja"], "han": ["東京", "ja", [], "ja"], "short": ["12", "bn", [], "bn"], "home": ["नमस्ते", "en", ["mr"], "mr"], "stays": ["नमस्ते", "ne", ["hi"], "ne"]}
+    code = "eval(require('fs').readFileSync(process.argv[1],'utf8').replace('\"use strict\";','')+';globalThis.f=languageOf');console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(a=>f(...a))))"
+    out = json.loads(subprocess.run(["node", "-e", code, str(ROOT / "tubekarigar/static/guess.js")], input=json.dumps(ask + [m[:3] for m in more.values()]).encode(), capture_output=True, check=True, timeout=60).stdout)
+    n = len(languages.LANGUAGES)
+    for (k, v), guess, kept in zip(languages.LANGUAGES.items(), out, out[n:]):
+        assert guess == ("en" if k in LATIN else k), k
+        assert kept == k
+    assert out[2 * n:] == [m[3] for m in more.values()]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node")

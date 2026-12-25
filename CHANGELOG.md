@@ -9,6 +9,7 @@
 - Photos from Wikimedia Commons, Openverse, Pixabay and Pexels, with a licence record and credits.
 - Shorts and normal videos, captions that light up word by word, on-screen headings.
 - Nine checks on every finished video.
+- The language follows the words you paste, in every alphabet.
 - A setup page that tests every key.
 - Stop, continue and “Look for photos again”.
 - The website makes videos too, inside your own browser, on a phone or a computer.

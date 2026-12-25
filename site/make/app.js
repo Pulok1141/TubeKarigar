@@ -14,10 +14,10 @@ function el(tag, props = {}, ...kids) {
 const say = (t) => { live.textContent = ""; setTimeout(() => { live.textContent = t; }, 60); };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: nothing is remembered */ } } };
 
-const home = [navigator.language, ...(navigator.languages || [])].map((l) => l.split("-")[0]).find((l) => LANG[l]) || "en";
+const homes = [navigator.language, ...(navigator.languages || [])].map((l) => l.split("-")[0]).map((l) => ({ no: "nb", nn: "nb", tl: "fil" })[l] || l).filter((l) => LANG[l]), home = homes[0] || "en";
 const F = { mode: "words", format: "short", language: home, voice: "", topic: "", kind: "explain", short: 45, long: 120, title: "", text: "", pictures: "", claims: [], sources: [], ...store.get("tubekarigar") };
 if (!LANG[F.language]) F.language = "en";
-let own = [], busy = null, film = null, sound = null;
+let own = [], chosen = false, busy = null, film = null, sound = null;
 const MOST = onDisk() ? 30000 : 9000;
 const set = (o) => { Object.assign(F, o); store.set("tubekarigar", F); };
 const key = () => store.get("tubekarigar-key") || "";
@@ -64,14 +64,27 @@ function form(focus) {
       el("p", {}, "On a Windows PC you can also use the ", el("a", { href: "/#start" }, "Windows app"), ".")));
     return;
   }
-  const topic = F.mode === "topic", again = (id) => () => { form(id); }, tally = el("p", { class: "hint", id: "tally" });
+  const topic = F.mode === "topic", again = (id) => () => { form(id); }, tally = el("p", { class: "hint", id: "tally" }), note = el("p", { class: "hint", id: "changed" });
   const count = () => {
     const n = words().length, sec = seconds();
     tally.textContent = !n ? `From one sentence to ${MOST.toLocaleString("en")} letters, about ${Math.round(MOST / 14.5 / 60)} minutes.` : n > MOST ? `${n.toLocaleString("en")} letters. This device can make ${MOST.toLocaleString("en")} at most: use two videos, or the Windows app.`
       : `${n.toLocaleString("en")} letters, about ${minutes(sec)} long.${F.format === "short" && sec > 175 ? " A Short can be 3 minutes at most: choose Normal." : ""}`;
   };
   let later;
-  const typed = (name) => (e) => { set({ [name]: e.target.value }); count(); clearTimeout(later); later = setTimeout(preview, 250); };
+  const follow = (e) => { // the language follows the letters, unless it was chosen for this very text
+    if (e.target.value.trim().length < 2) chosen = false;
+    const to = chosen ? F.language : languageOf(e.target.value, F.language, homes);
+    if (to === F.language || !LANG[to]) return;
+    hush();
+    set({ language: to, voice: "" });
+    $("#language").value = to;
+    $("#voice").replaceChildren(...voicesOf(to).map((v) => el("option", { value: v.id }, `${v.name}, ${v.label}`)));
+    $("#names").value = names();
+    for (const id of ["#words", "#topic", "#title"]) if ($(id)) Object.assign($(id), { lang: to, dir: LANG[to].rtl ? "rtl" : "auto" });
+    note.textContent = `Changed to ${LANG[to].name}, the language of your words.`;
+    say(note.textContent);
+  };
+  const typed = (name) => (e) => { set({ [name]: e.target.value }); if (name !== "title" && name !== "pictures") follow(e); count(); clearTimeout(later); later = setTimeout(preview, 250); };
   const flow = { lang: F.language, dir: LANG[F.language].rtl ? "rtl" : "auto" };
   const listen = el("button", { type: "button", id: "listen", onclick: () => hear(listen) }, "Listen");
   const files = el("input", { type: "file", id: "own", accept: "image/*", multiple: true, class: "sr", tabIndex: -1, onchange: () => take([...files.files].slice(0, 200)) });
@@ -102,8 +115,9 @@ function form(focus) {
     el("fieldset", {}, el("legend", { class: "sr" }, "How to begin"), el("div", { class: "switch" }, radio("mode", "topic", "Write it for me", again("#topic")), radio("mode", "words", "My own words", again("#words")))),
     ...about.filter(Boolean),
     el("fieldset", {}, el("legend", {}, "Shape"), el("div", { class: "switch" }, radio("format", "short", "Short", again()), radio("format", "long", "Normal", again()))),
-    el("div", { class: "pair" }, pick("language", "Language", R.languages.map(([id, name, native]) => [id, native === name ? name : `${name} (${native})`]), F.language, (v) => { hush(); set({ language: v, voice: "" }); form("#language"); }),
+    el("div", { class: "pair" }, pick("language", "Language", R.languages.map(([id, name, native]) => [id, native === name ? name : `${name} (${native})`]), F.language, (v) => { hush(); set({ language: v, voice: "" }); chosen = Boolean(F.text || F.topic); form("#language"); }),
       el("div", { class: "beside", style: "align-items:end" }, pick("voice", "Voice", voicesOf(F.language).map((v) => [v.id, `${v.name}, ${v.label}`]), voice(), (v) => { hush(); set({ voice: v }); }), listen)),
+    note,
     rename,
     el("div", { class: "row" }, go)));
   count();

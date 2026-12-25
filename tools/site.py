@@ -1,6 +1,6 @@
-"""The web edition uses the same rules as the Windows app. This writes them to site/make/rules.json, and can show the site here.
+"""The web edition uses the same rules as the Windows app. This writes them to site/make, and can show the site here.
 
-    python tools/site.py            write rules.json
+    python tools/site.py            write rules.json and guess.js
     python tools/site.py serve      also open the site on http://127.0.0.1:8770, with its voice service
 """
 from __future__ import annotations
@@ -51,6 +51,11 @@ def write() -> str:
     return json.dumps(rules(), ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n"
 
 
+def same_files() -> dict[Path, str]:
+    """Files that both editions use unchanged."""
+    return {SITE / "make" / "guess.js": (ROOT / "tubekarigar" / "static" / "guess.js").read_text("utf-8")}
+
+
 def serve(port: int = 8770) -> None:
     sys.path.insert(0, str(SITE / "api"))
     import voice
@@ -81,6 +86,7 @@ def serve(port: int = 8770) -> None:
 
 
 if __name__ == "__main__":
-    (SITE / "make" / "rules.json").write_text(write(), "utf-8", newline="\n")
+    for file, text in {SITE / "make" / "rules.json": write(), **same_files()}.items():
+        file.write_text(text, "utf-8", newline="\n")
     if sys.argv[1:] == ["serve"]:
         serve()
