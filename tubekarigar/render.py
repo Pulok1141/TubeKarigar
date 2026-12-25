@@ -151,6 +151,13 @@ def moving(size: tuple[int, int], box: tuple[int, int], move: dict, frames: int)
     return out + ",setsar=1"
 
 
+def running(box: tuple[int, int], shot: dict) -> str:
+    """The FFmpeg filters for a moving clip: it fills the box, and is slowed a little when it is shorter than the shot."""
+    bw, bh = box
+    return (f"setpts=(PTS-STARTPTS)*{shot['slow']},fps={FPS},scale={bw}:{bh}:force_original_aspect_ratio=increase:flags=bicubic:out_color_matrix=bt709:out_range=tv,"
+            f"crop={bw}:{bh},setsar=1,tpad=stop=-1:stop_mode=clone")
+
+
 def _rounded(w: int, h: int, x: float, y: float, bw: float, bh: float, r: float, soft: float) -> np.ndarray:
     """How much of each pixel is inside a rounded box, from 0 to 1."""
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
@@ -187,18 +194,19 @@ def shot_command(n: int, shot: dict, ass: str, work: Path, folder: Path, fmt: st
     frames = shot["end"] - shot["start"]
     lay = layout(tuple(shot["size"]), fmt)
     box = (lay["w"], lay["h"])
-    move = motion(n, tuple(shot["size"]), box, frames)
-    pic = moving(tuple(shot["size"]), box, move, frames)
     still = ["-framerate", str(FPS)]
-    picture = ["-i", f"../{shot['file']}"]
+    if clip := shot.get("clip"):
+        pic, picture = running(box, shot), ["-ss", str(shot["from"]), "-i", f"../{clip}"]
+    else:
+        pic, picture = moving(tuple(shot["size"]), box, motion(n, tuple(shot["size"]), box, frames), frames), [*still, "-i", f"../{shot['file']}"]
     burn = f"ass={ass}:fontsdir=fonts:shaping=complex"
     if lay["kind"] == "full":
-        inputs = [*still, *picture]
+        inputs = picture
         graph = f"[0:v]{pic},format=yuv420p,{burn}[v]"
     else:
         with _card_lock:  # shots share these files
             bg, mask = card_parts(work, folder / shot["file"], lay, fmt)
-        inputs = [*still, *picture, *still, "-i", bg, *still, "-i", mask]
+        inputs = [*picture, *still, "-i", bg, *still, "-i", mask]
         graph = (f"[0:v]{pic},format=yuva444p[p];[2:v]format=gray,{HOLD}[m];[p][m]alphamerge[c];"
                  f"[1:v]scale=out_color_matrix=bt709:out_range=tv,format=yuv444p,{HOLD}[b];"
                  f"[b][c]overlay={lay['x']}:{lay['y']}:format=yuv444,format=yuv420p,{burn}[v]")
@@ -271,7 +279,7 @@ def render(folder: Path, scenes: list[dict], voice: dict, shots: list[dict], fmt
         jobs, names = [], []
         for n, shot in enumerate(shots):
             text = ass_for_shot(evs, shot["start"] / FPS, shot["end"] / FPS, fmt, look)
-            key = digest(VERSION, fmt, encoder, text, shot["hash"], shot["size"], shot["end"] - shot["start"], n % 6)
+            key = digest(VERSION, fmt, encoder, text, shot["hash"], shot["size"], shot["end"] - shot["start"], n % 6, *([shot["from"], shot["slow"]] if "clip" in shot else []))
             names.append(f"{key}.mp4")
             jobs.append(partial(make_shot, n, shot, text, key, encoder))
         try:
@@ -341,11 +349,11 @@ def inspect(folder: Path, voice: dict, shots: list[dict], fmt: str, keys: list[s
     add("Captions", shown == covered, f"{covered} of {shown} words are highlighted on time")
     add("Letters", not look.missing, f"Every letter can be drawn in {look.font.family}" if not look.missing
         else f"No font on this computer has: {' '.join(look.missing[:12])}")
-    from .pictures import APART, allowed
+    from .pictures import APART, MADE_WITH_AI, allowed
     ids = [s["picture"]["id"] for s in shots]
     close = any(x in ids[max(0, i - APART):i] for i, x in enumerate(ids))
     add("No repeated picture", not close, f"{len(set(ids))} different pictures in {len(ids)} shots")
-    bad = [s for s in shots if not (s["picture"]["licence"] == "Own work" or (allowed(s["picture"]["licence"]) and s["picture"]["page"]))]
+    bad = [s for s in shots if not (s["picture"]["licence"] in ("Own work", MADE_WITH_AI) or (allowed(s["picture"]["licence"]) and s["picture"]["page"]))]
     add("Licences", not bad, "Every picture has a free licence on record" if not bad else f"{len(bad)} pictures have no licence record")
     write_json(folder / "checks.json", out)
     return out

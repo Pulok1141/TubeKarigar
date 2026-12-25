@@ -1,6 +1,6 @@
 """The web edition uses the same rules as the Windows app. This writes them to site/make, and can show the site here.
 
-    python tools/site.py            write rules.json and guess.js
+    python tools/site.py            write rules.json, guess.js and pick.js
     python tools/site.py serve      also open the site on http://127.0.0.1:8770, with its voice service
 """
 from __future__ import annotations
@@ -25,19 +25,24 @@ def prompts() -> dict:
     facts = [{"title": "{{facts}}", "text": ""}]
     with mock.patch.object(writer, "get", lambda code: gap), mock.patch.object(writer, "_amount", lambda s, code: "{{amount}}"), \
             mock.patch.dict(writer.KINDS, {"gap": ("", "{{how}}")}):
-        out = {"brief": writer._brief("{{topic}}", "en", "{{seconds}}", "gap", facts, "{{extra}}"), "review": writer._review("{{script}}", "en", facts),
-               "outline": writer._outline("{{topic}}", "en", "{{chapters}}", "gap", facts),
+        wished = writer.wished("{{wishes}}")
+        with mock.patch.object(writer, "wished", lambda w: "{{wishes}}"):
+            paint = writer._paint_words([{"say": "{{numbered}}"}], "{{title}}", "{{look}}", "x")
+            review = writer._review("{{script}}", "en", facts, "x")
+        out = {"brief": writer._brief("{{topic}}", "en", "{{seconds}}", "gap", facts, "{{extra}}"), "review": review, "paint": paint, "wished": wished,
+               "outline": writer._outline("{{topic}}", "en", "{{chapters}}", "gap", facts, "{{extra}}"),
                "chapter": writer._place(1, 3, "{{title}}", "{{chapter}}", ["{{others}}"], "{{before}}", "en"),
                "places": list(writer.PLACES), "words": writer._picture_words([{"say": "{{numbered}}"}], "{{title}}")}
     return {k: v.replace("### {{facts}}\n", "{{facts}}") if isinstance(v, str) else v for k, v in out.items()}
 
 
 def rules() -> dict:
-    from tubekarigar import aloud, captions, pictures, text, voice, writer
-    from tubekarigar.languages import EDITION, LANGUAGES, VOICES
+    from tubekarigar import aloud, captions, clips, maker, painter, pictures, text, voice, writer
+    from tubekarigar.languages import ALSO, EDITION, LANGUAGES, VOICES
     return {
         "languages": [[k, v.name, v.native, v.hello, v.right_to_left, v.spaces] for k, v in LANGUAGES.items()],
         "voices": [[k, v["name"], v["label"], v["language"]] for k, v in VOICES.items()],
+        "also": ALSO, "shows": [[k, v] for k, v in maker.SHOWS.items()], "looks": [[k, *v] for k, v in painter.LOOKS.items()], "keyless": painter.KEYLESS, "madeWithAi": pictures.MADE_WITH_AI, "talk": sorted(clips._TALK), "land": sorted(clips._LAND), "fine": sorted(clips._FINE),
         "kinds": [[k, name, how] for k, (name, how) in writer.KINDS.items()], "lengths": writer.LENGTHS, "chapter": writer.CHAPTER, "edition": EDITION,
         "prompts": prompts(), "free": pictures.FREE.pattern, "stops": text._STOPS, "pauses": text._PAUSES, "closes": text._CLOSES, "short": sorted(text._SHORT),
         "notPhoto": sorted(pictures._NOT_A_PHOTO), "heavy": sorted(pictures._HEAVY), "events": sorted(pictures._EVENTS), "places": sorted(pictures._PLACES),
@@ -53,7 +58,7 @@ def write() -> str:
 
 def same_files() -> dict[Path, str]:
     """Files that both editions use unchanged."""
-    return {SITE / "make" / "guess.js": (ROOT / "tubekarigar" / "static" / "guess.js").read_text("utf-8")}
+    return {SITE / "make" / name: (ROOT / "tubekarigar" / "static" / name).read_text("utf-8") for name in ("guess.js", "pick.js")}
 
 
 def serve(port: int = 8770) -> None:

@@ -1,0 +1,10 @@
+// Asks the website's own rule whether a title fits a search, so a test can compare it with the Windows app.
+import { readFile } from "node:fs/promises";
+Object.defineProperty(globalThis, "navigator", { value: { language: "en", deviceMemory: 8 }, configurable: true });
+globalThis.fetch = async (url) => ({ json: async () => JSON.parse(await readFile(url, "utf8")) });
+const { about } = await import(new URL("../site/make/clips.js", import.meta.url));
+const { spread, simply } = await import(new URL("../site/make/paint.js", import.meta.url));
+let raw = "";
+for await (const c of process.stdin) raw += c;
+const { titles, spreads, scenes } = JSON.parse(raw);
+process.stdout.write(JSON.stringify({ about: titles.map(([t, q]) => about(t, q)), spread: spreads.map(([a, b]) => spread(a, b)), simply: scenes.map(([s, about]) => simply(s, about)) }));

@@ -5,11 +5,14 @@ import shutil
 import threading
 from pathlib import Path
 
-from . import pictures, render, voice, writer
+from . import clips, painter, pictures, render, voice, writer
 from .captions import plan_shots
 from .jobs import Job
 from .text import MOST_LETTERS, nfc, parse_script, split_sentences, tidy
 from .util import DATA, Problem, file_digest, log, read_json, write_json
+
+
+SHOWS = {"photos": "Photos", "clips": "Moving clips", "mixed": "Both", "ai": "AI pictures"}  # what fills the screen
 
 
 def music_file() -> Path | None:
@@ -17,6 +20,14 @@ def music_file() -> Path | None:
     folder = DATA / "music"
     found = sorted(p for p in folder.glob("*") if p.suffix.lower() in (".mp3", ".wav", ".m4a", ".ogg", ".flac")) if folder.exists() else []
     return found[0] if found else None
+
+
+def look_options(b: dict) -> dict:
+    """What should be seen, checked: photos, moving clips, both, or pictures made by an AI in a chosen look."""
+    show, look = b.get("show") or "photos", b.get("look") or "photo"
+    if show not in SHOWS or look not in painter.LOOKS:
+        raise Problem("Choose what the video should show.")
+    return {"show": show, "look": look, "wishes": " ".join(tidy(str(b.get("wishes") or "")).split())[:600]}
 
 
 def topic_options(b: dict, fmt: str) -> dict:
@@ -104,7 +115,7 @@ def _make(job: Job, check, over: threading.Event) -> None:
     # 1. script
     def write_script():
         if job.state["kind"] == "topic":
-            d = writer.write(options["topic"], language, options["seconds"], options["kind"], check, tick("script"), keep=folder / "chapters")
+            d = writer.write(options["topic"], language, options["seconds"], options["kind"], check, tick("script"), keep=folder / "chapters", wishes=options.get("wishes", ""))
             job.update(title=d["title"])
         elif job.state["kind"] == "words":
             d = own_words(options, language, check)
@@ -112,7 +123,7 @@ def _make(job: Job, check, over: threading.Event) -> None:
             raise Problem("This video was started by an older version. Please start a new one.")
         write_json(folder / "script.json", {**d, "language": language})
         return f"{len(d['scenes'])} scenes" + (f", written by {d['writer']}" if d["writer"] else "")
-    job.step("script", [job.state["kind"], language, {k: v for k, v in options.items() if k != "voice"}], ["script.json"], write_script)
+    job.step("script", [job.state["kind"], language, {k: v for k, v in options.items() if k not in ("voice", "show", "look")}], ["script.json"], write_script)
     check()
     script = read_json(folder / "script.json")
     if not script or not script.get("scenes"):
@@ -130,8 +141,9 @@ def _make(job: Job, check, over: threading.Event) -> None:
         check()
         if over.is_set():
             raise Problem("The video has ended.")
+    show, look, wishes = options.get("show", "photos"), options.get("look", "photo"), options.get("wishes", "")
     early = threading.Thread(target=_quietly, args=(pictures.warm_up, scenes, fmt, still_wanted), name="early-search", daemon=True)
-    if job.state["steps"]["pictures"]["status"] != "done":
+    if job.state["steps"]["pictures"]["status"] != "done" and show in ("photos", "mixed"):
         early.start()
     job.step("voice", [says, language, fmt, options.get("voice"), voice.own_words(language)], ["voice.wav", "voice.json"], speak)
     check()
@@ -139,15 +151,22 @@ def _make(job: Job, check, over: threading.Event) -> None:
 
     # 3. pictures
     shots = plan_shots(spoken, fmt)
-    while early.is_alive():
+    while early.ident and early.is_alive():
         check()
         early.join(0.25)
 
     def find():
-        r = pictures.choose(folder, scenes, shots, fmt, check, tick("pictures"), script.get("sources"))
-        n = sum(s["picture"]["licence"] == "Own work" for s in r)
-        return f"{len(r) - n} photos" + (f", {n} drawn backgrounds" if n else "")
-    job.step("pictures", [shots, [[s.get("search"), s.get("spare")] for s in scenes], fmt], ["pictures.json", "credits.txt"], find)
+        ready, note = {}, ""
+        if show in ("clips", "mixed"):
+            ready = clips.find(scenes, shots, show == "mixed", fmt, check, tick("pictures"))
+        elif show == "ai":
+            ready, note = painter.find(scenes, shots, script["title"], look, wishes, fmt, check, tick("pictures"))
+        r = pictures.choose(folder, scenes, shots, fmt, check, tick("pictures"), script.get("sources"), ready, note)
+        n, moving, ai = (sum(1 for s in r if test(s)) for test in (lambda s: s["picture"]["licence"] == "Own work", lambda s: "clip" in s, lambda s: s["picture"]["licence"] == pictures.MADE_WITH_AI))
+        parts = [(moving, "moving clip"), (ai, "AI picture"), (len(r) - n - moving - ai, "photo"), (n, "drawn background")]
+        return ", ".join(f"{k} {what}{'s' if k != 1 else ''}" for k, what in parts if k)
+    how = [] if show == "photos" else [show, *([look, wishes, painter.ready()] if show == "ai" else [])]
+    job.step("pictures", [shots, [[s.get("search"), s.get("spare")] for s in scenes], fmt, *how], ["pictures.json", "credits.txt"], find)
     check()
     chosen = read_json(folder / "pictures.json")["shots"]
 

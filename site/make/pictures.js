@@ -1,7 +1,9 @@
 // Free photos from Wikimedia Commons, asked for by the visitor's own browser. The same rules as tubekarigar/pictures.py.
 import { R, LANG, splitWords } from "./text.js";
-const COMMONS = "https://commons.wikimedia.org/w/api.php", FREE = new RegExp(R.free, "i"), set = (l) => new Set(l);
-const NOT = set(R.notPhoto), HEAVY = set(R.heavy), EVENTS = set(R.events), PLACES = set(R.places), GENERAL = set(R.general), FILLER = set(R.filler);
+export const COMMONS = "https://commons.wikimedia.org/w/api.php", FREE = new RegExp(R.free, "i");
+const set = (l) => new Set(l);
+const NOT = set(R.notPhoto), PLACES = set(R.places), FILLER = set(R.filler);
+export const GENERAL = set(R.general), HEAVY = set(R.heavy), EVENTS = set(R.events);
 const PHOTO = { prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: 1280 };
 export const wait = (ms, signal) => new Promise((ok, no) => {
   const t = setTimeout(ok, ms);
@@ -28,10 +30,10 @@ export function wiki(address, params, signal) {
   return mine;
 }
 
-const plain = (s) => new DOMParser().parseFromString(String(s || ""), "text/html").body.textContent.trim().replace(/\s+/g, " ").slice(0, 200);
-const said = (t) => new Set((t.toLowerCase().match(/[a-z]+/g) || []).flatMap((w) => [w, w.replace(/s+$/, "")]));
-const stems = (t) => new Set((t.toLowerCase().match(/\p{L}[\p{L}\p{M}]{2,}/gu) || []).map((w) => w.slice(0, 5)));
-const meets = (a, b) => [...a].some((x) => b.has(x)), minus = (a, b) => new Set([...a].filter((x) => !b.has(x)));
+export const plain = (s) => new DOMParser().parseFromString(String(s || ""), "text/html").body.textContent.trim().replace(/\s+/g, " ").slice(0, 200);
+export const said = (t) => new Set((t.toLowerCase().match(/[a-z]+/g) || []).flatMap((w) => [w, w.replace(/s+$/, "")]));
+export const stems = (t) => new Set((t.toLowerCase().match(/\p{L}[\p{L}\p{M}]{2,}/gu) || []).map((w) => w.slice(0, 5)));
+export const meets = (a, b) => [...a].some((x) => b.has(x)), minus = (a, b) => new Set([...a].filter((x) => !b.has(x)));
 
 function records(d) {
   return (d.query?.pages || []).sort((a, b) => (a.index || 0) - (b.index || 0)).flatMap((p) => {
@@ -53,7 +55,7 @@ export function ranked(query, found, tall) {
   return found.map((r, i) => [score(r, i), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
 }
 
-const wordsOf = (q) => (q.match(/[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu) || []).slice(0, 6);
+export const wordsOf = (q) => (q.match(/[\p{L}\p{M}\p{N}]+(?:['’-][\p{L}\p{M}\p{N}]+)*/gu) || []).slice(0, 6);
 /** The search itself, then simpler forms of it. Names and whole sentences are never taken apart: a wrong photo is worse than none. */
 export function phrases(query) {
   const w = wordsOf(query);
@@ -120,10 +122,11 @@ export function isGraphic(image) {
   return even / (n * n) >= 0.5;
 }
 
-const alike = (t) => (t.toLowerCase().match(/\p{L}{3,}/gu) || []).filter((w) => !FILLER.has(w)).slice(0, 3).join(" ");
+export const alike = (t) => (t.toLowerCase().match(/\p{L}{3,}/gu) || []).filter((w) => !FILLER.has(w)).slice(0, 3).join(" ");
 
-/** One photo for every shot. Returns [{blob, record}] with record null for the visitor's own photos and {drawn: n} when nothing fits. */
-export async function choose(scenes, shots, tall, own, tell, signal) {
+/** One photo for every shot. Returns [{blob, record}] with record null for the visitor's own photos and {drawn: n} when nothing fits.
+ *  ready: moving clips and AI pictures that were already found for some of the shots. */
+export async function choose(scenes, shots, tall, own, ready, tell, signal) {
   const used = new Set(), looks = new Set(), out = [];
   let drawn = 0, refused = 0, trouble = "";
   const from = async function* (scene) {
@@ -138,7 +141,8 @@ export async function choose(scenes, shots, tall, own, tell, signal) {
   for (const [n, shot] of shots.entries()) {
     signal?.throwIfAborted();
     tell(n, shots.length);
-    if (own.length && (n < own.length || !scenes[shot.scene].search?.length)) { out.push({ blob: own[n % own.length], record: null }); continue; }
+    if (own.length && (n < own.length || !scenes[shot.scene].search?.length)) { out.push({ ...own[n % own.length], record: null }); continue; }
+    if (ready.has(n)) { out.push(ready.get(n)); continue; }
     let got = null, spare = null, graphics = 0;
     for await (const r of from(scenes[shot.scene])) {
       if (used.has(r.id) || refused > 8) continue;
@@ -157,7 +161,7 @@ export async function choose(scenes, shots, tall, own, tell, signal) {
     }
     got ||= spare;
     if (!got) { // a photo from long ago is better than a drawn background
-      const old = out.slice(0, Math.max(0, out.length - R.apart)).find((o) => o.record && !out.slice(-R.apart).some((x) => x.record === o.record));
+      const old = out.slice(0, Math.max(0, out.length - R.apart)).find((o) => o.record && !o.clip && !out.slice(-R.apart).some((x) => x.record === o.record));
       got = old || { blob: null, record: { drawn: drawn++ } };
     }
     out.push(got);
@@ -167,7 +171,7 @@ export async function choose(scenes, shots, tall, own, tell, signal) {
 }
 
 export function credits(photos, sources = []) {
-  const seen = new Map(photos.filter((p) => p.record?.page).map((p) => [p.record.id, p.record]));
+  const seen = new Map(photos.filter((p) => p.record?.page && !p.record.ai).map((p) => [p.record.id, p.record])), painter = photos.find((p) => p.record?.ai)?.record;
   const lines = [...seen.values()].map((r) => `“${r.title}” by ${r.author} (${r.licence}) ${r.page}`);
-  return (lines.length ? `Pictures:\n${lines.join("\n")}\n` : "") + (sources.length ? `\nRead more:\n${sources.map((s) => `${s.title}: ${s.page}`).join("\n")}\n` : "");
+  return (lines.length ? `Pictures:\n${lines.join("\n")}\n` : "") + (painter ? `${lines.length ? "\n" : ""}Some pictures were made with AI: ${painter.author.slice(4, -1)}, ${painter.page}\n` : "") + (sources.length ? `\nRead more:\n${sources.map((s) => `${s.title}: ${s.page}`).join("\n")}\n` : "");
 }

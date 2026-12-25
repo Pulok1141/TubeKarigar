@@ -23,6 +23,9 @@ MAX_BYTES = 40_000_000
 FREE = re.compile(r"^((CC0( 1\.0)?|Public domain|CC BY \d(\.\d)?)( [a-z]{2,4})?|Pixabay Content License|Pexels License)$", re.I)
 
 
+MADE_WITH_AI = "Made with AI"
+
+
 def allowed(licence: str) -> bool:
     """Only CC0, public domain, plain CC BY, and the free Pixabay and Pexels licences. Never BY-SA, NC or ND."""
     return bool(FREE.match(" ".join((licence or "").split())))
@@ -390,12 +393,16 @@ APART = 30  # shots between two showings of the same photo
 
 
 def is_graphic(path: Path) -> bool:
-    """Charts, logos and cut-outs have large, perfectly even bright areas. Photos do not, not even dark ones or a clear sky."""
     try:
         raw = run_ffmpeg(["-i", path, "-frames:v", "1", "-vf", "scale=160:160:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], timeout=30, quiet=True).stdout
         a = np.frombuffer(raw, np.uint8).reshape(160, 160, 3).astype(np.int16)
     except (Problem, ValueError):
         return False
+    return flat(a)
+
+
+def flat(a: np.ndarray) -> bool:
+    """Charts, logos and cut-outs have large, perfectly even bright areas. Photos do not, not even dark ones or a clear sky."""
     even = (np.abs(np.diff(a, axis=0)).max(2)[:, :-1] <= 1) & (np.abs(np.diff(a, axis=1)).max(2)[:-1] <= 1)
     if (even & (a.mean(2)[:-1, :-1] > 60)).mean() >= 0.55:
         return True
@@ -462,8 +469,11 @@ def warm_up(scenes: list[dict], fmt: str, check) -> None:
                 log.info("early search: %s", e)
 
 
-def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check, tick, sources: list[dict] | None = None) -> list[dict]:
-    """One different picture for every shot. Falls back to a drawn background, so this step cannot get stuck."""
+def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check, tick, sources: list[dict] | None = None,
+           ready: dict[int, tuple[Path, dict, str]] | None = None, note: str = "") -> list[dict]:
+    """One different picture for every shot. Falls back to a drawn background, so this step cannot get stuck.
+    ready: moving clips and AI pictures that were already found for some of the shots."""
+    ready = ready or {}
     pics = folder / "pictures"
     pics.mkdir(exist_ok=True)
     tall = fmt == "short"
@@ -471,7 +481,7 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
     albums.expect(_searches(scenes))
     used: set[str] = set()
     seen: set[str] = set()
-    trouble: dict[str, str] = {}
+    trouble: dict[str, str] = {"AI pictures": note} if note else {}
     looks: set[str] = set()
     chosen, n_drawn = [], 0
     pool: dict[tuple[str, str], list[dict]] = {}
@@ -507,8 +517,8 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
 
     # First fetch the likely picture of every shot next to each other. The careful choice below then finds them ready.
     likely: dict[str, dict] = {}
-    for shot in shots:
-        rec = next((r for r in candidates(shot["scene"]) if r["id"] not in likely), None)
+    for n, shot in enumerate(shots):
+        rec = next((r for r in candidates(shot["scene"]) if r["id"] not in likely), None) if n not in ready else None
         if rec:
             likely[rec["id"]] = rec
             looks.add(alike(rec["title"]))
@@ -528,8 +538,8 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
             graphic(rec, download(rec))
         except Problem as e:
             broken[rec["id"]] = e
-    tick(0, len(shots), "")
-    side_by_side([partial(fetch, r) for r in likely.values()], 3, check, lambda k: tick(k, len(shots), ""), patient=False)
+    tick(len(ready), len(shots), "")
+    side_by_side([partial(fetch, r) for r in likely.values()], 3, check, lambda k: tick(min(len(ready) + k, len(shots)), len(shots), ""), patient=False)
     refusals: dict[str, int] = {}
     for rec in [likely[i] for i in broken]:  # a site that was asked too quickly gets a rest, then one calm request at a time
         check()
@@ -542,8 +552,11 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
             except Problem:
                 refusals[host(rec)] = refusals.get(host(rec), 0) + 1
 
-    for shot in shots:
+    for n, shot in enumerate(shots):
         check()
+        if n in ready:
+            chosen.append((shot, *ready[n]))
+            continue
         found = None
         failures = passed_over = 0
         refused: list[dict] = []
@@ -594,7 +607,7 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
             again = {}
             for i, (_, _, r, h) in enumerate(chosen):
                 again[h] = (i, r)
-            old = [(i, h) for h, (i, r) in again.items() if len(chosen) - i > APART and r["licence"] != "Own work"]
+            old = [(i, h) for h, (i, r) in again.items() if len(chosen) - i > APART and r["licence"] != "Own work" and not r.get("clip")]
             if old:
                 found = chosen[min(old)[0]][1:]
         if not found:
@@ -605,33 +618,47 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
 
     def prepare(shot: dict, path: Path, rec: dict, h: str) -> dict:
         name, small, medium = f"{h}.jpg", f"{h}_s.jpg", f"{h}_m.jpg"  # small for the strip, medium for the phone on the page
-        if not (pics / name).exists():
+        more, shape = {}, None
+        if rec.get("clip"):  # the moving file, and one still from it for everything that does not move
+            if not (pics / f"{h}.mp4").exists():
+                write_atomic(pics / f"{h}.mp4", path.read_bytes())
+            if not (pics / name).exists():
+                middle = rec["from"] + (shot["end"] - shot["start"]) / 60 / rec["slow"]
+                run_ffmpeg(["-ss", f"{middle:.2f}", "-i", pics / f"{h}.mp4", "-frames:v", "1", "-q:v", "2", "-pix_fmt", "yuvj420p", "-update", "1", pics / name], timeout=60)
+            more, shape = {"clip": f"pictures/{h}.mp4", "from": rec["from"], "slow": rec["slow"]}, probe(pics / f"{h}.mp4")["video"]
+        elif not (pics / name).exists():
             write_atomic(pics / name, path.read_bytes())
         if not ((pics / small).exists() and (pics / medium).exists()):
             run_ffmpeg(["-i", pics / name, "-filter_complex",
                         "[0:v]split[a][b];[a]scale=-2:240[s];[b]scale=-2:'min(960,trunc(ih/2)*2)'[m]",
                         "-map", "[s]", "-q:v", "4", "-frames:v", "1", "-update", "1", pics / small,
                         "-map", "[m]", "-q:v", "4", "-frames:v", "1", "-update", "1", pics / medium], timeout=60)
-        v = probe(pics / name)["video"]
-        return {**shot, "file": f"pictures/{name}", "small": f"pictures/{small}", "medium": f"pictures/{medium}", "hash": h,
+        v = shape or probe(pics / name)["video"]
+        return {**shot, **more, "file": f"pictures/{name}", "small": f"pictures/{small}", "medium": f"pictures/{medium}", "hash": h,
                 "size": [v["width"], v["height"]], "picture": {k: rec[k] for k in (
                     "id", "source", "title", "author", "licence", "licence_url", "page")}}
     result = side_by_side([partial(prepare, *c) for c in chosen], 4, check)
-    write_json(folder / "pictures.json", {"shots": result, "drawn": n_drawn, "trouble": trouble})
+    count = {"clips": sum("clip" in s for s in result), "ai": sum(s["picture"]["licence"] == MADE_WITH_AI for s in result)}
+    write_json(folder / "pictures.json", {"shots": result, "drawn": n_drawn, "trouble": trouble, **count})
     write_atomic(folder / "credits.txt", credits(result, sources))
     return result
 
 
 def credits(shots: list[dict], sources: list[dict] | None = None) -> str:
     """The credit lines that go into the video description."""
-    out, seen = [], set()
+    out, seen, painters = [], set(), set()
     for s in shots:
         p = s["picture"]
-        if p["id"] in seen or p["licence"] == "Own work":
+        if p["licence"] == MADE_WITH_AI:
+            painters.add(f"{p['author'].removeprefix('AI (').removesuffix(')')}, {p['page']}")
             continue
-        seen.add(p["id"])
+        if (what := p["page"] or p["id"]) in seen or p["licence"] == "Own work":
+            continue
+        seen.add(what)
         out.append(f"“{p['title']}” by {p['author']} ({p['licence']}) {p['page']}".strip())
-    text = ("Pictures:\n" + "\n".join(out) + "\n") if out else "All backgrounds were drawn by TubeKarigar.\n"
+    text = ("Pictures:\n" + "\n".join(out) + "\n") if out else "" if painters else "All backgrounds were drawn by TubeKarigar.\n"
+    if painters:
+        text += ("\n" if text else "") + "Some pictures were made with AI: " + "; ".join(sorted(painters)) + "\n"
     if sources:
         text += "\nRead more:\n" + "\n".join(f"{s['title']}: {s['page']}" for s in sources) + "\n"
     if config.settings()["made_with"]:

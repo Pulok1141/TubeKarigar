@@ -1,6 +1,7 @@
 """Small fake versions of every outside service, on this computer. No test ever touches the internet."""
 from __future__ import annotations
 
+import base64
 import json
 import re
 import sys
@@ -30,9 +31,21 @@ def picture(seed: int, w: int = 900, h: int = 1200) -> bytes:
     return run_ffmpeg(["-f", "ppm_pipe", "-i", "pipe:0", "-c:v", "mjpeg", "-q:v", "3", "-pix_fmt", "yuvj420p", "-f", "mjpeg", "pipe:1"], stdin=ppm).stdout
 
 
+def moving(seed: int, vf: str = "", seconds: int = 7) -> bytes:
+    """A real clip: the camera travels over a grainy picture."""
+    import tempfile
+    from tubekarigar.util import run_ffmpeg
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "a.jpg").write_bytes(picture(seed, 1600, 800))
+        run_ffmpeg(["-loop", "1", "-framerate", "15", "-i", "a.jpg", "-t", str(seconds), "-vf", f"crop=854:480:x=t*40:y=100{vf}", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "a.mp4"], cwd=d)
+        return (Path(d) / "a.mp4").read_bytes()
+
+
 def written(prompt: str) -> str:
     """What a writing service answers: a small script in the language that was asked for."""
     from tubekarigar.languages import LANGUAGES
+    if "An AI painter" in prompt:
+        return json.dumps({"parts": [["A small red robot in the rain, wide view", "The same street, close"]] * len(re.findall(r"^\d+\. ", prompt, re.M))})
     if "photo searches" in prompt:
         return json.dumps({"parts": [["river boat", "market"]] * len(re.findall(r"^\d+\. ", prompt, re.M))})
     if "Plan one in exactly" in prompt:
@@ -52,6 +65,8 @@ class Fake:
         self.mode: dict[str, int | str] = {}   # service -> an error code to answer with, or "html"
         self.hits: list[tuple[str, str]] = []
         self.pictures: dict[int, bytes] = {}
+        self.clips: dict[int, bytes] = {}
+        self.painted = 0
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -97,6 +112,12 @@ class Fake:
                         return self.send(200, {"models": [{"name": f"models/{m}", "supportedGenerationMethods": ["embedContent" if "embed" in m else "generateContent"]} for m in
                             ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.1-pro-preview", "gemini-embed")]})
                     return self.send(400, {"error": {"code": 400, "message": "API key not valid.", "details": [{"reason": "API_KEY_INVALID"}]}})
+                if method == "POST" and name == "cloudflare" and "/ai/run/" in path and bearer == GOOD[name]:
+                    outer.painted += 1
+                    return self.send(200, {"success": True, "result": {"image": base64.b64encode(picture(500 + outer.painted, 800, 800)).decode()}})
+                if name == "pollinations":
+                    outer.painted += 1
+                    return self.send(200, picture(600 + outer.painted, 800, 800), "image/jpeg")
                 if method == "POST" and name in ("groq", "openrouter", "cloudflare") and bearer == GOOD[name]:
                     prompt = form["messages"][0]["content"]
                     outer.prompts.append(prompt)
@@ -106,6 +127,9 @@ class Fake:
                 if name == "cloudflare":
                     ok = bearer == GOOD["cloudflare"] and GOOD["account"] in path
                     return self.send(200, {"success": True, "result": []}) if ok else self.send(400, {"success": False, "errors": [{"code": 9106}]})
+                if name == "pixabay" and path == "api/videos/" and q.get("key") == GOOD["pixabay"]:
+                    return self.send(200, {"hits": [{"id": i, "pageURL": f"https://pixabay.com/videos/id-{i}/", "tags": f"boat, clip {i}", "user": "Pixa", "duration": 7,
+                                                     "videos": {"medium": {"url": f"{outer.url}/clip/{i}.mp4", "width": 1920, "height": 1080, "size": 1000}}} for i in range(70, 73)]})
                 if name == "pixabay":
                     return self.send(200, {"total": 1, "hits": [outer.pixabay_hit(i) for i in range(40, 44)]}) if q.get("key") == GOOD["pixabay"] else self.send(400, b"[ERROR 400] Invalid or missing API key", "text/plain")
                 if name == "pexels":
@@ -127,7 +151,12 @@ class Fake:
                     return self.send(200, {"query": {"redirects": [{"from": "Category:Ship", "to": "Category:Ships"}],
                                                      "pages": [{"title": t, "categoryinfo": {"files": 40}} if t in ("Category:River boats", "Category:Ships")
                                                                else {"title": t, "categoryinfo": {"files": 0, "subcats": 0}, "templates": [{}], "links": [{"title": "Category:Panthera leo"}]} if t == "Category:Lions"
+                                                               else {"title": t, "categoryinfo": {"files": 9}} if t == "Category:Videos of river boats"
                                                                else {"title": t, "missing": True} for t in {*asked, "Category:Ships"}]}})
+                if name == "commons" and "videoinfo" in q.get("prop", ""):
+                    if q["generator"] == "search":
+                        return self.send(200, {"error": {"code": "cirrussearch-too-busy-error"}})
+                    return self.send(200, {"query": {"pages": [outer.clip_page(i) for i in range(1, 9)]}})
                 if name == "wikipedia" and q.get("generator") == "images":
                     outer.albums.append("article " + q["titles"])
                     return self.send(200, {"query": {"pages": [outer.commons_page(i) for i in range(1, 9)]}})
@@ -144,6 +173,11 @@ class Fake:
                     return self.send(200, {"query": {"pages": [outer.commons_page(i) for i in range(1, 9)]}})
                 if name == "openverse":
                     return self.send(200, {"results": [outer.openverse_item(i) for i in range(20, 30)]}, extra=[("x-ratelimit-limit-anon_search", "10/day"), ("x-ratelimit-available-anon_search", "7")])
+                if name == "clip":
+                    i = int(re.search(r"\d+", path)[0])
+                    if i not in outer.clips:
+                        outer.clips[i] = moving(200 + i)
+                    return self.send(200, outer.clips[i], "video/mp4")
                 if name == "img":
                     i = int(re.search(r"\d+", path)[0])
                     if i not in outer.pictures:
@@ -161,6 +195,12 @@ class Fake:
         return {"pageid": i, "index": i, "title": f"File:Photo {i}.jpg", "imageinfo": [{
             "url": f"{self.url}/img/{1 if i == 4 else i}.jpg", "width": 900, "height": 1200, "mime": "image/jpeg", "descriptionurl": f"https://example.org/{i}",
             "extmetadata": {"LicenseShortName": {"value": lic}, "Artist": {"value": f"<a href='x'>Author &amp; {i}</a>"}, "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0"}}}]}
+
+    # clip 3 has a licence that is not allowed, clip 5 is somebody talking, clip 6 is a cartoon
+    def clip_page(self, i: int) -> dict:
+        return {"pageid": 100 + i, "index": i, "title": f"File:{'Interview' if i == 5 else 'Boat'} {'abcdefgh'[i - 1] * 4}.webm", "categories": [{"title": "Category:Animations of boats" if i == 6 else "Category:Boats"}], "videoinfo": [{
+            "url": f"{self.url}/clip/{i}.mp4", "width": 854, "height": 480, "duration": 7, "size": 400_000, "mime": "video/webm", "descriptionurl": f"https://example.org/clip{i}", "derivatives": [],
+            "extmetadata": {"LicenseShortName": {"value": "CC BY-SA 4.0" if i == 3 else "CC BY 4.0"}, "Artist": {"value": f"Filmer {i}"}, "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0"}}}]}
 
     def pixabay_hit(self, i: int) -> dict:
         return {"id": i, "pageURL": f"https://pixabay.com/photos/{i}/", "tags": f"boat, {i}", "user": "Pixa", "largeImageURL": f"{self.url}/img/{i}.jpg", "imageWidth": 3000, "imageHeight": 4000}

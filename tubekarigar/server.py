@@ -9,10 +9,10 @@ import time
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file, send_from_directory
 
-from . import APP_NAME, __author__, __version__, config, health, net, voice, writer
+from . import APP_NAME, __author__, __version__, config, health, net, painter, voice, writer
 from .jobs import ID_RE, Job, Worker, clean_work_files, jobs_dir, list_jobs
-from .languages import LANGUAGES
-from .maker import make, new_video, topic_options, words_options
+from .languages import ALSO, LANGUAGES
+from .maker import SHOWS, look_options, make, new_video, topic_options, words_options
 from .services import GROUPS, SERVICES, clean_fields, run_test
 from .text import write_script
 from .util import ASSETS, DATA, Problem, log, read_json
@@ -126,15 +126,16 @@ def create_app(worker: Worker | None = None) -> Flask:
         limits = {k: v for k, v in (c.get("limits") or {}).items() if time.time() - v["seen"] < 86400}
         return jsonify(app=APP_NAME, version=__version__, author=__author__, settings=c["settings"], groups=groups, limits=limits,
                        jobs=[summary(s) for s in reversed(list_jobs())], current=worker.current,
-                       writers=writer.ready(),
+                       writers=writer.ready(), painter=painter.ready(), clip_keys=bool(config.keys("pixabay") or config.keys("pexels")),
                        offline={"ready": voice.offline_ready(), **voice.install_state})
 
     @app.get("/api/choices")
     def choices():
         """What never changes while the app runs, so the page asks only once."""
-        return jsonify(languages=[{"id": k, "name": v.name, "native": v.native, "hello": v.hello, "rtl": v.right_to_left, "spaces": v.spaces} for k, v in LANGUAGES.items()],
+        return jsonify(languages=[{"id": k, "name": v.name, "native": v.native, "hello": v.hello, "also": ALSO.get(k, ""), "rtl": v.right_to_left, "spaces": v.spaces} for k, v in LANGUAGES.items()],
                        voices=[{"id": k, "name": v["name"], "language": v["language"], "label": v["label"], "offline": v["engine"] == "offline"} for k, v in voice.VOICES.items()],
-                       kinds=[{"id": k, "name": v[0]} for k, v in writer.KINDS.items()], lengths=writer.LENGTHS)
+                       kinds=[{"id": k, "name": v[0]} for k, v in writer.KINDS.items()], lengths=writer.LENGTHS,
+                       shows=[{"id": k, "name": v} for k, v in SHOWS.items()], looks=[{"id": k, "name": v[0]} for k, v in painter.LOOKS.items()], keyless=painter.KEYLESS)
 
     @app.get("/media/samples/<name>")
     def sample_file(name):
@@ -156,7 +157,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         pics = read_json(d / "pictures.json") or {}
         script = read_json(d / "script.json") or {}
         spoken = read_json(d / "voice.json") or {}
-        return jsonify(**summary(job.state), shots=pics.get("shots") or [], drawn=pics.get("drawn", 0), trouble=pics.get("trouble") or {},
+        return jsonify(**summary(job.state), shots=pics.get("shots") or [], drawn=pics.get("drawn", 0), ai=pics.get("ai", 0), trouble=pics.get("trouble") or {},
                        checks=read_json(d / "checks.json") if job.state["status"] == "review" else None,
                        claims=script.get("check_claims") or [], sources=script.get("sources") or [], writer=script.get("writer"), audio=(d / "audio.mp3").exists(),
                        text=write_script(script.get("scenes") or []) if job.state["kind"] == "topic" else (job.state.get("options") or {}).get("text", ""),
@@ -201,7 +202,7 @@ def create_app(worker: Worker | None = None) -> Flask:
     def create_video():
         b = body()
         fmt, wanted, mode = chosen(b)
-        options = topic_options(b, fmt) if mode == "topic" else words_options(b, voice.VOICES[wanted]["language"])
+        options = {**(topic_options(b, fmt) if mode == "topic" else words_options(b, voice.VOICES[wanted]["language"])), **look_options(b)}
         if health.disk()["free"] < health.NONE * 1e9:
             raise Problem("There is too little disk space to make a video. Free up some space, or press “Clean up” under Setup.")
         with create_lock:  # two quick clicks, or two open tabs, still make one video
@@ -224,11 +225,11 @@ def create_app(worker: Worker | None = None) -> Flask:
         """Write a script to read and change before the video is made."""
         b = body()
         fmt, wanted, _ = chosen({**b, "mode": "topic"})
-        o = topic_options(b, fmt)
+        o = {**topic_options(b, fmt), **look_options(b)}
         if not writing.acquire(blocking=False):
             raise Problem("A script is already being written. Give it a moment.")
         try:
-            d = writer.write(o["topic"], voice.VOICES[wanted]["language"], o["seconds"], o["kind"])
+            d = writer.write(o["topic"], voice.VOICES[wanted]["language"], o["seconds"], o["kind"], wishes=o["wishes"])
         finally:
             writing.release()
         return jsonify(title=d["title"], text=write_script(d["scenes"]), claims=d["check_claims"], sources=d["sources"], writer=d["writer"])

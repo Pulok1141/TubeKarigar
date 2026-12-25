@@ -2,7 +2,7 @@
 import { R, LANG, VOICES, aloud, joiner, ownList, parseScript, writeScript, splitWords, sentences, spoken, tidy } from "./text.js";
 import { articles } from "./pictures.js";
 import { write, models, pictureWords } from "./write.js";
-import { makeFilm, speak, canRecord, onDisk, pattern, drawEvent, fonts } from "./film.js";
+import { makeFilm, speak, canRecord, onDisk, pattern, drawEvent, fonts, playable } from "./film.js";
 
 const $ = (s) => document.querySelector(s), panel = $("#panel"), live = $("#live"), head = $("#work h1"), lead = $("#work .lead"), screen = $("#screen");
 function el(tag, props = {}, ...kids) {
@@ -15,8 +15,11 @@ const say = (t) => { live.textContent = ""; setTimeout(() => { live.textContent 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: nothing is remembered */ } } };
 
 const homes = [navigator.language, ...(navigator.languages || [])].map((l) => l.split("-")[0]).map((l) => ({ no: "nb", nn: "nb", tl: "fil" })[l] || l).filter((l) => LANG[l]), home = homes[0] || "en";
-const F = { mode: "words", format: "short", language: home, voice: "", topic: "", kind: "explain", short: 45, long: 120, title: "", text: "", pictures: "", claims: [], sources: [], ...store.get("tubekarigar") };
+const F = { mode: "words", format: "short", language: home, voice: "", topic: "", kind: "explain", short: 45, long: 120, title: "", text: "", pictures: "", claims: [], sources: [], show: "photos", look: "photo", wishes: "", ...store.get("tubekarigar") };
 if (!LANG[F.language]) F.language = "en";
+if (!R.shows.some((s) => s[0] === F.show)) F.show = "photos";
+if (!R.looks.some((s) => s[0] === F.look)) F.look = "photo";
+const TONGUES = R.languages.map(([id, name, native]) => ({ id, name, native, also: R.also[id] || "" }));
 let own = [], chosen = false, busy = null, film = null, sound = null;
 const MOST = onDisk() ? 30000 : 9000;
 const set = (o) => { Object.assign(F, o); store.set("tubekarigar", F); };
@@ -45,7 +48,7 @@ async function preview() {
 
 // ---------------------------------------------------------------- the form
 
-const radio = (name, value, text, after) => el("label", {}, el("input", { type: "radio", name, value, checked: F[name] === value, onchange: () => { set({ [name]: value }); after(); } }), text);
+const radio = (name, value, text, after) => el("label", {}, el("input", { type: "radio", name, value, id: `${name}-${value}`, checked: F[name] === value, onchange: () => { set({ [name]: value }); after(); } }), text);
 const pick = (id, label, options, value, change) => el("label", {}, el("span", {}, label), el("select", { id, onchange: (e) => change(e.target.value) }, options.map(([v, t]) => el("option", { value: v, selected: v === value }, t))));
 
 function problem(near, text) {
@@ -77,8 +80,8 @@ function form(focus) {
     if (to === F.language || !LANG[to]) return;
     hush();
     set({ language: to, voice: "" });
-    $("#language").value = to;
-    $("#voice").replaceChildren(...voicesOf(to).map((v) => el("option", { value: v.id }, `${v.name}, ${v.label}`)));
+    tongues.update({ value: to });
+    speakers.update({ value: voice(), options: voiceEntries(TONGUES, VOICES, to) });
     $("#names").value = names();
     for (const id of ["#words", "#topic", "#title"]) if ($(id)) Object.assign($(id), { lang: to, dir: LANG[to].rtl ? "rtl" : "auto" });
     note.textContent = `Changed to ${LANG[to].name}, the language of your words.`;
@@ -87,12 +90,24 @@ function form(focus) {
   const typed = (name) => (e) => { set({ [name]: e.target.value }); if (name !== "title" && name !== "pictures") follow(e); count(); clearTimeout(later); later = setTimeout(preview, 250); };
   const flow = { lang: F.language, dir: LANG[F.language].rtl ? "rtl" : "auto" };
   const listen = el("button", { type: "button", id: "listen", onclick: () => hear(listen) }, "Listen");
-  const files = el("input", { type: "file", id: "own", accept: "image/*", multiple: true, class: "sr", tabIndex: -1, onchange: () => take([...files.files].slice(0, 200)) });
+  const files = el("input", { type: "file", id: "own", accept: "image/*,video/*", multiple: true, class: "sr", tabIndex: -1, onchange: () => take([...files.files].slice(0, 200)) });
+
+  const wishes = (label, placeholder) => el("label", {}, el("span", {}, label), el("textarea", { id: "wishes", rows: 3, style: "min-height:124px", maxLength: 600, value: F.wishes, dir: "auto", placeholder, oninput: (e) => set({ wishes: e.target.value }) }));
+  const tongues = finder({ id: "language", label: "Language", hint: `Search ${TONGUES.length} languages or a country`, options: languageEntries(TONGUES, VOICES), value: F.language,
+    onchange: (v) => { hush(); set({ language: v, voice: "" }); chosen = Boolean(F.text || F.topic); form("#language"); } });
+  const speakers = finder({ id: "voice", label: "Voice", hint: "Search a name, woman, man or a country", options: voiceEntries(TONGUES, VOICES, F.language), value: voice(),
+    onchange: (v) => { // a voice of another language brings its language along
+      hush();
+      const to = VOICES.find((x) => x.id === v).language, moved = to !== F.language;
+      set({ voice: v, language: to });
+      if (moved) { chosen = Boolean(F.text || F.topic); form("#voice"); }
+    } });
 
   const about = topic ? [
     el("label", {}, el("span", {}, "What is it about?"), el("textarea", { id: "topic", rows: 3, style: "min-height:96px", maxLength: 400, value: F.topic, ...flow, oninput: typed("topic"), placeholder: "Anything: how black holes form, five ways to save money, three days in Istanbul…" })),
-    el("div", { class: "pair" }, pick("kind", "Kind of video", R.kinds.map(([k, name]) => [k, name]), F.kind, (v) => set({ kind: v })),
+    el("div", { class: "pair" }, pick("kind", "Kind of video", R.kinds.map(([k, name]) => [k, name]), F.kind, (v) => { set({ kind: v }); if (v === "own") $("#wishes").focus(); }),
       pick("length", "Length", R.lengths[F.format].filter((s) => s <= (onDisk() ? 1800 : 600)).map((s) => [String(s), s < 120 ? `${s} seconds` : `${s / 60} minutes`]), String(F[F.format]), (v) => set({ [F.format]: Number(v) }))),
+    wishes("Your own idea for it", "Optional: who it is for, how it should feel, what must be in it. For example: funny, for teenagers, a grandmother tells it"),
     key() ? el("p", { class: "hint" }, "Written with your own Gemini key. ", el("button", { type: "button", class: "link", onclick: () => { store.set("tubekarigar-key", null); form("#key"); } }, "Remove the key"))
       : el("div", { class: "note" }, el("p", {}, "Writing for you needs one free Google Gemini key. It takes about two minutes and no bank card: ", el("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "get your key"), ", then paste it here."),
         el("div", { class: "beside", style: "margin-top:10px" }, el("input", { type: "password", id: "key", autocomplete: "off", "aria-label": "Gemini key", placeholder: "Gemini key" }), el("button", { type: "button", onclick: (e) => addKey(e.target) }, "Add")),
@@ -103,7 +118,7 @@ function form(focus) {
     tally,
     F.claims.length ? el("div", { class: "note" }, el("b", {}, "Facts to check yourself"), el("ul", { lang: F.language, dir: "auto" }, F.claims.map((c) => el("li", {}, c)))) : null,
     el("label", {}, el("span", {}, "Show pictures of"), el("input", { type: "text", id: "pictures", maxLength: 200, value: F.pictures, oninput: typed("pictures"), placeholder: "In English works best: coffee beans, busy café" })),
-    el("div", {}, el("div", { class: "row" }, el("button", { type: "button", id: "photos", onclick: () => files.click() }, own.length ? (own.length === 1 ? "1 photo of yours" : `${own.length} photos of yours`) : "Use my own photos"), own.length ? el("button", { type: "button", onclick: () => { own = []; form("#photos"); } }, "Remove them") : null, files)),
+    el("div", {}, el("div", { class: "row" }, el("button", { type: "button", id: "photos", onclick: () => files.click() }, own.length ? (own.length === 1 ? "1 file of yours" : `${own.length} files of yours`) : "Use my own photos or videos"), own.length ? el("button", { type: "button", onclick: () => { own = []; form("#photos"); } }, "Remove them") : null, files)),
     el("details", {}, el("summary", {}, "Choose pictures and headings for each part"), el("p", { class: "hint" }, "Put these on a line of their own, above the part they belong to:"),
       el("p", {}, el("code", {}, "[old boat, river]"), " shows these pictures from here on"), el("p", {}, el("code", {}, "# Life on the river"), " shows these words at the top of the screen")),
   ];
@@ -115,9 +130,13 @@ function form(focus) {
     el("fieldset", {}, el("legend", { class: "sr" }, "How to begin"), el("div", { class: "switch" }, radio("mode", "topic", "Write it for me", again("#topic")), radio("mode", "words", "My own words", again("#words")))),
     ...about.filter(Boolean),
     el("fieldset", {}, el("legend", {}, "Shape"), el("div", { class: "switch" }, radio("format", "short", "Short", again()), radio("format", "long", "Normal", again()))),
-    el("div", { class: "pair" }, pick("language", "Language", R.languages.map(([id, name, native]) => [id, native === name ? name : `${name} (${native})`]), F.language, (v) => { hush(); set({ language: v, voice: "" }); chosen = Boolean(F.text || F.topic); form("#language"); }),
-      el("div", { class: "beside", style: "align-items:end" }, pick("voice", "Voice", voicesOf(F.language).map((v) => [v.id, `${v.name}, ${v.label}`]), voice(), (v) => { hush(); set({ voice: v }); }), listen)),
+    el("div", { class: "pair roomy" }, tongues, el("div", { class: "beside", style: "align-items:end" }, speakers, listen)),
     note,
+    el("fieldset", {}, el("legend", {}, "What to show"), el("div", { class: "switch four" }, R.shows.map(([k, name]) => radio("show", k, name, again(`#show-${k}`))))),
+    F.show !== "ai" ? null : pick("look", "Look of the pictures", R.looks.map(([k, name]) => [k, name]), F.look, (v) => set({ look: v })),
+    topic || F.show !== "ai" || !key() ? null : wishes("What the pictures should be like", "Optional: the hero is a small red robot, always at night, rainy streets"),
+    F.show !== "ai" ? null : el("p", { class: "note" }, `A free AI makes ${R.keyless} pictures for one video, about one a minute, with the small mark of pollinations.ai. The other shots show photos. Its rules ask you to check the licence before you earn money with them.`),
+    !["clips", "mixed"].includes(F.show) ? null : el("p", { class: "hint" }, "Free clips come from Wikimedia Commons. Where none fits your words, a photo is shown."),
     rename,
     el("div", { class: "row" }, go)));
   count();
@@ -125,24 +144,26 @@ function form(focus) {
   if (focus) $(focus)?.focus({ preventScroll: true });
 }
 
-/** The visitor's own photos, turned upright and made small enough for a phone's memory. A file that is not a photo is left out. */
+/** The visitor's own photos, turned upright and made small enough for a phone's memory, and own videos as they are. Other files are left out. */
 async function take(files) {
   const button = $("#photos"), good = [];
   button.disabled = true;
   for (const [n, f] of files.entries()) {
-    button.textContent = `Opening photo ${n + 1} of ${files.length}…`;
+    button.textContent = `Opening file ${n + 1} of ${files.length}…`;
+    if (f.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv)$/i.test(f.name)) { if (await playable(f)) good.push({ film: f }); continue; }
     try {
       const image = await createImageBitmap(f, { imageOrientation: "from-image" }), k = Math.min(1, 2600 / Math.max(image.width, image.height)), c = el("canvas", { width: Math.round(image.width * k), height: Math.round(image.height * k) });
       c.getContext("2d").drawImage(image, 0, 0, c.width, c.height);
       image.close();
-      good.push(await new Promise((ok) => { c.toBlob(ok, "image/jpeg", 0.92); }));
+      const blob = await new Promise((ok) => { c.toBlob(ok, "image/jpeg", 0.92); });
+      if (blob) good.push({ blob });
       c.width = c.height = 0;
     } catch { /* not a photo that this browser can open */ }
   }
-  own = good.filter(Boolean);
+  own = good;
   form("#photos");
   const lost = files.length - own.length;
-  if (lost) problem($("#photos").parentElement, `${lost === 1 ? "One file" : `${lost} files`} could not be opened as a photo and ${lost === 1 ? "is" : "are"} left out.`);
+  if (lost) problem($("#photos").parentElement, `${lost === 1 ? "One file" : `${lost} files`} could not be opened here and ${lost === 1 ? "is" : "are"} left out.`);
 }
 
 function hush() { sound?.pause(); sound = null; const b = $("#listen"); if (b) b.textContent = "Listen"; }
@@ -174,7 +195,7 @@ async function script(button) {
   button.disabled = true;
   try {
     const seconds = R.lengths[F.format].includes(F[F.format]) ? F[F.format] : R.lengths[F.format][0];
-    const s = await write({ topic: F.topic.trim(), language: F.language, seconds, kind: F.kind, key: key(), signal: stop.signal, tell: (t) => { button.textContent = t; say(t); } });
+    const s = await write({ topic: F.topic.trim(), language: F.language, seconds, kind: F.kind, wishes: F.wishes.trim(), key: key(), signal: stop.signal, tell: (t) => { button.textContent = t; say(t); } });
     set({ mode: "words", title: s.title, text: writeScript(s.scenes), claims: s.claims, sources: s.sources, pictures: "" });
     form("#words");
     say("The script is ready. Change anything you like, then make the video.");
@@ -183,7 +204,7 @@ async function script(button) {
 
 // ---------------------------------------------------------------- making it
 
-const STEPS = { voice: ["Voice", "Recording the voice"], pictures: ["Pictures", "Finding photos"], film: ["Video", "Making the video"] };
+const STEPS = { voice: ["Voice", "Recording the voice"], pictures: ["Pictures", "Finding the pictures"], film: ["Video", "Making the video"] };
 
 async function start(button) {
   hush();
@@ -207,17 +228,17 @@ async function start(button) {
   document.addEventListener("visibilitychange", wake);
   const leave = (e) => e.preventDefault();
   addEventListener("beforeunload", leave);
-  const tell = (step, done, total) => {
+  const tell = (step, done, total, what) => {
     const b = bars[step];
     b.bar.value = total ? done / total : 0;
-    b.text.lastChild.textContent = step === "film" ? `${Math.round((100 * done) / total)}%` : `${done} of ${total}`;
-    if (done >= total) { b.li.dataset.done = ""; delete b.li.dataset.now; } else b.li.dataset.now = "";
+    b.text.lastChild.textContent = step === "film" ? `${Math.round((100 * done) / total)}%` : what === "photo" ? `${done} of ${total}` : what === "clip" ? `Clips, ${done} of ${total}` : what ? `AI pictures, ${done} of ${total}` : `${done} of ${total}`;
+    if (done >= total && what !== "clip" && what !== "AI picture") { b.li.dataset.done = ""; delete b.li.dataset.now; } else b.li.dataset.now = "";
     if (step !== was) { was = step; say(STEPS[step][1]); }
   };
   try {
     await wake();
     await hints(scenes, title, language, stop.signal);
-    film = await makeFilm({ scenes, language, voice: voice(), names: ownList(names()), format, own, sources: F.sources, canvas: $("#film"), tell, signal: stop.signal });
+    film = await makeFilm({ scenes, language, voice: voice(), names: ownList(names()), format, own, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes, key: key(), title, canvas: $("#film"), tell, signal: stop.signal });
     film.title = title; film.wanted = VOICES.find((v) => v.id === voice()); film.took = (performance.now() - t0) / 1000;
     busy = null;
     ready(film);
@@ -253,7 +274,7 @@ const fileName = (t) => (tidy(t).replace(/[\\/:*?"<>|#%{}]+/g, " ").replace(/\s+
 function ready(f) {
   document.body.dataset.ready = ""; delete document.body.dataset.busy;
   const name = fileName(f.title), file = new File([f.blob], `${name}.mp4`, { type: "video/mp4" }), url = URL.createObjectURL(file), about = `${f.title}\n\n${f.credits}`.trim();
-  const text = el("textarea", { class: "small", readOnly: true, value: about, "aria-label": "Description with photo credits", lang: F.language, dir: "auto" });
+  const text = el("textarea", { class: "small", readOnly: true, value: about, "aria-label": "Description with credits", lang: F.language, dir: "auto" });
   const share = navigator.canShare?.({ files: [file] }) ? el("button", { type: "button", onclick: async () => { try { await navigator.share({ files: [file], title: f.title }); } catch (e) { if (e.name !== "AbortError") problem(share.parentElement, "Sharing did not work here. Save the video instead."); } } }, "Share or upload") : null;
   const copy = el("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(about); copy.textContent = "Copied"; } catch { text.select(); } setTimeout(() => { copy.textContent = "Copy the description"; }, 1800); } }, "Copy the description");
   screen.replaceChildren(el("video", { id: "result", src: url, controls: true, playsInline: true, width: f.width, height: f.height }));
@@ -262,9 +283,11 @@ function ready(f) {
   panel.replaceChildren(el("div", { class: "card" },
     el("div", { class: "row" }, el("a", { class: "button go", href: url, download: `${name}.mp4` }, "Save the video"), share),
     f.voice.id !== f.wanted.id ? el("p", { class: "note" }, `${f.wanted.name} did not answer today, so ${f.voice.name} speaks in this video.`) : null,
-    f.drawn ? el("p", { class: "note" }, `${f.drawn} of ${f.shots} pictures are drawn backgrounds, because no free photo fitted. Simple English words under “Show pictures of” help most, or use your own photos.`) : null,
+    f.ai ? el("p", { class: "note" }, `${f.ai} ${f.ai > 1 ? "pictures were" : "picture was"} made with AI. When you upload it and they look real, answer “Yes” to YouTube's question about altered or synthetic content.`) : null,
+    F.show !== "photos" && !own.length ? el("p", { class: "hint" }, [f.clips && `${f.clips} moving clips`, f.ai && `${f.ai} AI pictures`, `${f.shots - f.clips - f.ai - f.drawn} photos`].filter(Boolean).join(", ") + "." + (["clips", "mixed"].includes(F.show) && !f.clips ? " No free clip fitted these words. Simple things have the most clips: rain, river, traffic, sea, animals. Your own videos work too." : "") + (F.show === "ai" && f.trouble ? ` ${f.trouble}` : "")) : null,
+    f.drawn ? el("p", { class: "note" }, `${f.drawn} of ${f.shots} pictures are drawn backgrounds, because no free photo fitted. Simple English words under “Show pictures of” help most, or use your own photos and videos.`) : null,
     F.claims.length ? el("div", { class: "note" }, el("b", {}, "Check these facts before you publish"), el("ul", { lang: F.language, dir: "auto" }, F.claims.map((c) => el("li", {}, c)))) : null,
-    el("label", {}, el("span", {}, "Description for YouTube, with the photo credits"), text),
+    el("label", {}, el("span", {}, "Description for YouTube, with the credits"), text),
     el("div", { class: "row" }, copy, el("a", { class: "button", href: URL.createObjectURL(new Blob([f.srt], { type: "application/x-subrip" })), download: `${name}.srt` }, "Save the subtitles")),
     el("div", { class: "row" }, el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); form("#words"); } }, "Change the words"), el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); own = []; set({ title: "", text: "", topic: "", pictures: "", claims: [], sources: [] }); form(); } }, "Make another"))));
   head.focus({ preventScroll: true });

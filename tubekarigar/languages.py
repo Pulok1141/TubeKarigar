@@ -106,7 +106,7 @@ def _voices() -> dict[str, dict]:
         mine = [r for r in rows if r["id"].split("-")[0] == code]
         mine.sort(key=lambda r: next((i for i, p in enumerate(language.first) if r["id"].startswith(p)), 99))
         for r in mine:
-            out[r["id"]] = {"name": r["name"] + (" (newest)" if "Multilingual" in r["id"] else ""), "language": code, "engine": "edge", "label": f"{r['gender']}, {r['place']}"}
+            out[r["id"]] = {"name": r["name"].replace("Expressive", " (expressive)") + (" (newest)" if "Multilingual" in r["id"] else ""), "language": code, "engine": "edge", "label": f"{r['gender']}, {r['place']}"}
     return out
 
 
@@ -120,4 +120,7 @@ def get(code: str) -> Language:
 def joiner(code: str) -> str:
     return " " if get(code).spaces else ""
 
+# Other names that people type when they search for a language.
+ALSO = {"bn": "Bengali", "my": "Myanmar", "zh": "Mandarin Cantonese Putonghua", "fil": "Tagalog Pilipino", "es": "Castilian Espanol", "nb": "Bokmal Norsk", "fa": "Farsi Dari", "si": "Sinhalese", "ps": "Pashtu Pushto",
+        "ga": "Gaelic", "he": "Ivrit", "km": "Cambodian", "el": "Hellenic", "ca": "Valencian", "sw": "Kiswahili", "zu": "isiZulu", "nl": "Flemish", "ms": "Bahasa", "id": "Bahasa", "iu": "Inuit", "de": "Deutsch"}
 EDITION = {"nb": "no", "fil": "tl"}  # Wikipedia uses another short name for these

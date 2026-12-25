@@ -25,6 +25,7 @@ BASE = {
     "openverse": "https://api.openverse.org",
     "commons": "https://commons.wikimedia.org",
     "wikipedia": "https://{language}.wikipedia.org",
+    "pollinations": "https://image.pollinations.ai",
 }
 TIMEOUT = (8, 25)
 
@@ -203,8 +204,8 @@ class Service:
 GROUPS = [
     {"id": "write", "title": "Writes your scripts", "need": "one",
      "text": "Add one, and you only need to type a topic. More keys mean a spare when one runs out."},
-    {"id": "pictures", "title": "Finds free photos", "need": "optional",
-     "text": "Works without a key. Pixabay adds many more photos, so it is worth the minute."},
+    {"id": "pictures", "title": "Finds photos and moving clips", "need": "optional",
+     "text": "Works without a key. Pixabay adds many more photos and most of the moving clips, so it is worth the minute."},
     {"id": "publish", "title": "Coming next", "need": "later",
      "text": "Upload to YouTube and approval from your phone are still being built. You can add these now, but they do nothing yet."},
 ]
@@ -230,19 +231,19 @@ SERVICES: dict[str, Service] = {s.id: s for s in [
              "Copy the key straight away. It is shown only once."),
             (Field("key", "API key"),), _openrouter, 2),
     Service("cloudflare", "Cloudflare Workers AI", "write",
-            "A last spare writer.",
+            "Makes the AI pictures: about 170 a day, free. It can also write.",
             "https://dash.cloudflare.com/?to=/:account/ai/workers-ai",
             ("Open the page and sign up for the free plan.",
              "Choose “Use REST API”, then create a Workers AI API token.",
              "Copy both the token and the Account ID."),
             (Field("account_id", "Account ID", secret=False), Field("token", "API token")), _cloudflare, 2),
-    Service("pixabay", "Pixabay", "pictures", "Millions of free photos. The most useful picture key.",
+    Service("pixabay", "Pixabay", "pictures", "Millions of free photos and moving clips. The most useful picture key.",
             "https://pixabay.com/api/docs/",
             ("Open the page and sign up or log in.",
              "Scroll to “Search Images”. Your key is shown in green beside “key”.",
              "Copy the key and paste it here."),
             (Field("key", "API key"),), _pixabay, 4, recommended=True),
-    Service("pexels", "Pexels", "pictures", "More free photos, only if you already have a key.",
+    Service("pexels", "Pexels", "pictures", "More free photos and clips, only if you already have a key.",
             "https://www.pexels.com/api/",
             ("Pexels is not giving out new keys at the moment.",
              "If you made a key earlier, log in and copy it from your API page."),

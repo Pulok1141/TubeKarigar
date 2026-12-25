@@ -94,7 +94,7 @@ const STEPS = [["script", "Script"], ["voice", "Voice"], ["pictures", "Pictures"
 const DOING = { script: "Preparing the script", voice: "Recording the voice", pictures: "Finding pictures", render: "Making the video" };
 
 /** What is typed in the form. It is kept in this browser, so a closed tab never loses a script. */
-const blank = { mode: "", topic: "", kind: "explain", short: 45, long: 240, title: "", text: "", pictures: "", format: "short", language: "", voice: "", claims: [], sources: [] };
+const blank = { mode: "", topic: "", kind: "explain", short: 45, long: 240, title: "", text: "", pictures: "", format: "short", language: "", voice: "", claims: [], sources: [], show: "photos", look: "photo", wishes: "" };
 const F = { ...blank };
 try { Object.assign(F, JSON.parse(localStorage.getItem("draft") || "{}")); } catch { /* private window */ }
 const keep = () => { try { localStorage.setItem("draft", JSON.stringify(F)); } catch { /* private window */ } };
@@ -110,7 +110,7 @@ function studio() {
   Loom.busy(Boolean(active(job)));
   if (!job) {
     settle();
-    draw($("#now"), "now", ["new", F.mode, F.language, F.format, S.state.writers.length > 0, S.state.offline.ready, S.fresh], newVideo);
+    draw($("#now"), "now", ["new", F.mode, F.language, F.format, F.show, S.state.writers.length > 0, S.state.painter, S.state.clip_keys, S.state.offline.ready, S.fresh], newVideo);
   } else if (job.ready) draw($("#now"), "now", ["done", job.id, job.finished, job.checks, job.shots.length], () => finished(job));
   else {
     draw($("#now"), "now", ["work", job.id, job.title], () => working(job));
@@ -130,6 +130,8 @@ function settle() {
   }
   if (!voicesOf(F.language).some((v) => v.id === F.voice)) F.voice = S.state.settings.voices[F.language] || voicesOf(F.language)[0].id;
   F.mode ||= S.state.writers.length ? "topic" : "words";
+  if (!S.choices.shows.some((s) => s.id === F.show)) F.show = "photos";
+  if (!S.choices.looks.some((s) => s.id === F.look)) F.look = "photo";
 }
 
 const pickOne = (label, options, value, onchange, props = {}) => el("label", {}, el("span", {}, label), el("select", { ...props, onchange: (e) => onchange(e.target.value) },
@@ -158,7 +160,7 @@ function newVideo() {
   const tally = el("p", { class: "soft small num", id: "tally" });
   const count = () => { tally.textContent = howLong(); };
 
-  const send = () => ({ mode: F.mode, format: F.format, voice: F.voice, topic: F.topic, kind: F.kind, seconds: F[F.format], title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, sources: F.sources });
+  const send = () => ({ mode: F.mode, format: F.format, voice: F.voice, topic: F.topic, kind: F.kind, seconds: F[F.format], title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes });
   const go = el("button", { class: "go", type: "submit" }, "Make the video");
   const read = topic && can && F[F.format] <= 360 ? el("button", { type: "button", onclick: () => act(read, async () => {
     const r = await api("/api/script", send());
@@ -167,13 +169,15 @@ function newVideo() {
     toast(`Written by ${r.writer}. Change anything you like, then make the video.`);
   }, "Writing, up to a minute…") }, "Show me the script first") : null;  // a long script is written while its video is made
 
+  const wishes = (label, placeholder) => el("label", {}, el("span", {}, label), el("textarea", { id: "wishes", rows: 2, maxLength: 600, value: F.wishes, dir: "auto", placeholder, oninput: (e) => set({ wishes: e.target.value }) }));
   const about = topic ? [
     el("label", {}, el("span", {}, "What is it about?"), el("textarea", { id: "topic", rows: 3, maxLength: 400, value: F.topic, ...flow, oninput: typed("topic"),
       placeholder: "Anything: how black holes form, five ways to save money, a story about a brave fox…" })),
     can ? el("div", { class: "choices two" },
-      pickOne("Kind of video", S.choices.kinds.map((k) => [k.id, k.name]), F.kind, (v) => set({ kind: v })),
+      pickOne("Kind of video", S.choices.kinds.map((k) => [k.id, k.name]), F.kind, (v) => { set({ kind: v }); if (v === "own") $("#wishes").focus(); }),
       pickOne("Length", S.choices.lengths[F.format].map((s) => [s, s < 120 ? `${s} seconds` : s < 3600 ? `${s / 60} minutes` : s === 3600 ? "1 hour" : `${s / 3600} hours`]), F[F.format], (v) => { set({ [F.format]: Number(v) }); redraw("#length"); }, { id: "length" }))
-      : el("p", { class: "hint" }, "Writing for you needs one free key. It takes about two minutes and no bank card. ", el("a", { href: "#setup" }, "Add a writing key"), ", or use “My own words”, which needs no key.")]
+      : el("p", { class: "hint" }, "Writing for you needs one free key. It takes about two minutes and no bank card. ", el("a", { href: "#setup" }, "Add a writing key"), ", or use “My own words”, which needs no key."),
+    can ? wishes("Your own idea for it", "Optional: who it is for, how it should feel, what must be in it. For example: funny, for teenagers, begins with a question, a grandmother tells it") : null]
     : [
       el("label", {}, el("span", {}, "Title"), el("input", { type: "text", id: "title", maxLength: 100, value: F.title, ...flow, oninput: typed("title"), placeholder: "Empty: your first sentence is used" })),
       el("label", {}, el("span", {}, "The words to speak"), el("textarea", { id: "words", rows: 9, maxLength: 110000, value: F.text, ...flow, "aria-describedby": "tally",
@@ -198,7 +202,7 @@ function newVideo() {
   return el("div", { class: "stage" },
     el("div", { class: enter },
       el("h1", {}, "Make a video about anything"),
-      el("p", { class: "lead" }, "Type a topic, or bring your own words. You get a finished video with a natural voice, real photos and captions, ready for you to approve."),
+      el("p", { class: "lead" }, "Type a topic, or bring your own words. You get a finished video with a natural voice, photos or moving clips, and captions, ready for you to approve."),
       el("form", { class: "dock", onsubmit: (e) => { e.preventDefault(); act(go, async () => {
         const r = await api("/api/videos", send());
         S.open = r.id;
@@ -209,9 +213,21 @@ function newVideo() {
       about,
       el("div", { class: "choices" },
         el("fieldset", {}, el("legend", { class: "label" }, "Shape"), el("div", { class: "shape" }, radio("format", "short", "Short"), radio("format", "long", "Normal"))),
-        pickOne("Language", S.choices.languages.map((l) => [l.id, l.native === l.name ? l.name : `${l.name} (${l.native})`]), F.language, (v) => { hush(); set({ language: v, voice: "" }); picked = Boolean(F.text || F.topic); redraw("#language"); }, { id: "language" }),
-        el("div", { class: "voice" }, pickOne("Voice", voicesOf(F.language).map((v) => [v.id, `${v.name}, ${v.label}${v.offline && !S.state.offline.ready ? " (not installed)" : ""}`, v.offline && !S.state.offline.ready]),
-          F.voice, (v) => { hush(); set({ voice: v }); }, { id: "voice" }), listen)),
+        finder({ id: "language", label: "Language", hint: `Search ${S.choices.languages.length} languages or a country`, options: languageEntries(S.choices.languages, S.choices.voices), value: F.language,
+          onchange: (v) => { hush(); set({ language: v, voice: "" }); picked = Boolean(F.text || F.topic); redraw("#language"); } }),
+        el("div", { class: "voice" }, finder({ id: "voice", label: "Voice", hint: "Search a name, woman, man or a country", value: F.voice,
+          options: voiceEntries(S.choices.languages, S.choices.voices.map((v) => ({ ...v, off: v.offline && !S.state.offline.ready })), F.language),
+          onchange: (v) => { // a voice of another language brings its language along
+            hush();
+            const to = S.choices.voices.find((x) => x.id === v).language, moved = to !== F.language;
+            set({ voice: v, language: to });
+            if (moved) { picked = Boolean(F.text || F.topic); redraw("#voice"); }
+          } }), listen)),
+      el("fieldset", {}, el("legend", { class: "label" }, "What to show"), el("div", { class: "shape plain four" }, S.choices.shows.map((s) => radio("show", s.id, s.name)))),
+      F.show === "ai" ? el("div", { class: "choices" }, pickOne("Look of the pictures", S.choices.looks.map((l) => [l.id, l.name]), F.look, (v) => set({ look: v }), { id: "look" })) : null,
+      F.show === "ai" && !topic && can ? wishes("What the pictures should be like", "Optional: the hero is a small red robot, always at night, rainy streets") : null,
+      F.show === "ai" && !S.state.painter ? el("p", { class: "hint" }, `Without a key, an AI makes ${S.choices.keyless} pictures for one video, about one a minute, with the small mark of pollinations.ai. Its rules ask you to check the licence before you earn money with them. With `, el("a", { href: "#setup" }, "a free Cloudflare key"), " there is no mark, every shot gets its own picture, and they may be used commercially.") : null,
+      (F.show === "clips" || F.show === "mixed") && !S.state.clip_keys ? el("p", { class: "hint" }, "Without a key, clips come from Wikimedia Commons, which has few of them. Where none fits, a photo is shown. ", el("a", { href: "#setup" }, "A free Pixabay key"), " adds a great many.") : null,
       names,
       el("div", { class: "actions" }, go, read))),
     el("div", { class: `phone ${enter && "arrive"}`, id: "preview" }, sample(F.language, F.mode === "topic" ? F.topic : F.text || F.title)));
@@ -306,6 +322,9 @@ function note(job, name, st) {
   if (st.status === "running" && p && p.step === name) {
     if (name === "script") return { facts: "Looking up facts", writing: "Writing", review: "Checking every sentence" }[p.text] || "";
     if (name === "voice") return `Sentence ${Math.min(p.done + 1, p.total || 1)} of ${p.total || "…"}, ${p.text}`;
+    if (name === "pictures" && p.text === "ideas") return "Thinking of pictures";
+    if (name === "pictures" && p.text === "clips") return p.done ? `Clip ${Math.min(p.done, p.total)} of ${p.total}` : "Searching for clips";
+    if (name === "pictures" && p.text === "ai") return `AI picture ${Math.min(p.done + 1, p.total)} of ${p.total}`;
     if (name === "pictures") return p.total ? `Picture ${Math.min(p.done + 1, p.total)} of ${p.total}` : "";
     if (name === "render") return { shot: `Shot ${p.done + 1} of ${p.total}`, sound: "Mixing the sound", join: "Joining the shots", check: "Checking the result" }[p.text] || "";
   }
@@ -377,7 +396,7 @@ function finished(job) {
   const bad = (job.checks || []).filter((c) => !c.ok);
   const v = job.voice || {};
   const folder = el("button", { type: "button", onclick: () => act(folder, () => api(`/api/jobs/${job.id}/folder`, {})) }, "Open folder");
-  const look = el("button", { type: "button", onclick: () => act(look, async () => { await api(`/api/jobs/${job.id}/retry`, { again: "pictures" }); await refresh(); }, "Looking…") }, "Look for photos again");
+  const look = el("button", { type: "button", onclick: () => act(look, async () => { await api(`/api/jobs/${job.id}/retry`, { again: "pictures" }); await refresh(); }, "Looking…") }, "Look for pictures again");
   return [
     el("div", { class: `stage ${job.format === "long" ? "wide" : ""}` },
       el("div", { class: entrance(`done ${job.id}`) },
@@ -389,6 +408,9 @@ function finished(job) {
           el("p", {}, `${v.tried.map((t) => t.why).join(" ")} The next voice was used for the whole video.`)) : null,
         job.drawn ? el("div", { class: "message" }, el("h3", {}, `${job.drawn} shot${job.drawn > 1 ? "s use" : " uses"} a drawn background`),
           el("p", {}, `No fitting free photo could be fetched. ${Object.values(job.trouble).join(" ")}`), el("div", { class: "actions" }, look)) : null,
+        job.ai ? el("div", { class: "message" }, el("h3", {}, `${job.ai} picture${job.ai > 1 ? "s were" : " was"} made with AI`),
+          el("p", {}, "When you upload it and they look real, answer “Yes” to YouTube's question about altered or synthetic content.", job.trouble["AI pictures"] ? ` ${job.trouble["AI pictures"]} The other shots show photos.` : "")) : null,
+        !job.ai && job.trouble["AI pictures"] ? el("div", { class: "message" }, el("h3", {}, "No AI pictures this time"), el("p", {}, `${job.trouble["AI pictures"]} Photos were used instead.`)) : null,
         job.claims.length ? el("div", { class: "next" }, el("h3", {}, "Facts to check yourself"),
           el("ul", { lang: job.language, dir: "auto" }, job.claims.map((c) => el("li", {}, c)))) : null,
         el("p", { class: "next soft" }, "Nothing has been uploaded. YouTube upload is still being built, and it will always wait for your approval."),

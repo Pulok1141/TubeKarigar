@@ -64,29 +64,31 @@ async function notes(topic, language, signal) {
 const known = (facts) => facts.map((f) => `### ${f.title}\n${f.text}`).join("\n\n") || "(none found)";
 const amount = (seconds, language) => (["zh", "ja"].includes(language) ? `${seconds * 4} to ${seconds * 5} characters` : `${Math.round(seconds * 2)} to ${Math.round(seconds * 2.4)} words`);
 
-async function part({ topic, language, seconds, how, facts, extra, key, signal }) {
+const wished = (w) => (w ? fill(R.prompts.wished, { wishes: w }) : "");
+
+async function part({ topic, language, seconds, how, facts, extra, wishes, key, signal }) {
   const gaps = { language: LANG[language].name, facts: known(facts) };
-  let s = await ask(fill(R.prompts.brief, { topic, how, extra, amount: amount(seconds, language), seconds: String(seconds), ...gaps }), script, key, signal);
+  let s = await ask(fill(R.prompts.brief, { topic, how, extra: extra + wished(wishes), amount: amount(seconds, language), seconds: String(seconds), ...gaps }), script, key, signal);
   try {
-    const better = await ask(fill(R.prompts.review, { script: { title: s.title, parts: s.parts, check: s.check, used: s.used }, ...gaps }), script, key, signal);
+    const better = await ask(fill(R.prompts.review, { script: { title: s.title, parts: s.parts, check: s.check, used: s.used }, wishes: wished(wishes), ...gaps }), script, key, signal);
     if (better.parts.length >= s.parts.length - 1) s = { ...better, check: better.check.length ? better.check : s.check, used: s.used };
   } catch { signal?.throwIfAborted(); }
   return { ...s, sources: facts.filter((f) => s.used.includes(f.title)).map(({ title, page }) => ({ title, page })) };
 }
 
 /** A whole script: facts, a first version, a careful second look. Long ones are planned first, then written chapter by chapter. */
-export async function write({ topic, language, seconds, kind, key, tell, signal }) {
+export async function write({ topic, language, seconds, kind, wishes = "", key, tell, signal }) {
   const how = R.kinds.find((k) => k[0] === kind)[2], scene = (p) => ({ say: p.say, key: p.screen, search: p.pictures });
   tell("Reading about it…");
   const facts = await notes(topic, language, signal);
   if (seconds <= 2 * R.chapter) {
     tell("Writing, then checking every sentence…");
-    const s = await part({ topic, language, seconds, how, facts, extra: "", key, signal });
+    const s = await part({ topic, language, seconds, how, facts, extra: "", wishes, key, signal });
     return { title: s.title, scenes: s.parts.map(scene), claims: s.check, sources: s.sources };
   }
   const total = Math.round(seconds / R.chapter);
   tell("Planning the chapters…");
-  const plan = await ask(fill(R.prompts.outline, { topic, how, chapters: String(total), language: LANG[language].name, facts: known(facts) }), (a) => {
+  const plan = await ask(fill(R.prompts.outline, { topic, how, extra: wished(wishes), chapters: String(total), language: LANG[language].name, facts: known(facts) }), (a) => {
     const d = json(a), chapters = many(d.chapters).filter((c) => c && c.name && c.about).slice(0, total).map((c) => ({ name: one(c.name, 300), about: one(c.about, 300), look: one(c.look, 300) }));
     if (!one(d.title, 100) || chapters.length < Math.max(2, total * 0.7)) throw new Error("Gemini's plan was not complete. Try once more.");
     return { title: one(d.title, 100), chapters };
@@ -97,10 +99,24 @@ export async function write({ topic, language, seconds, kind, key, tell, signal 
     const place = R.prompts.places[i === 0 ? 0 : i + 1 === plan.chapters.length ? 2 : 1], others = plan.chapters.filter((x) => x !== c).map((x) => x.name);
     const extra = fill(R.prompts.chapter.replace("chapter 2 of 3", `chapter ${i + 1} of ${plan.chapters.length}`).replace(R.prompts.places[1], place).replace('["{{others}}"]', "{{others}}"),
       { title: plan.title, chapter: `${c.name}: ${c.about}`, others, before: (out.scenes.at(-1)?.say || "").slice(-300), language: LANG[language].name });
-    const s = await part({ topic, language, seconds: Math.round(seconds / plan.chapters.length), how, facts: [...await notes(c.look || c.name, c.look ? "en" : language, signal), ...facts.slice(0, 1)], extra, key, signal });
+    const s = await part({ topic, language, seconds: Math.round(seconds / plan.chapters.length), how, facts: [...await notes(c.look || c.name, c.look ? "en" : language, signal), ...facts.slice(0, 1)], extra, wishes, key, signal });
     out.scenes.push(...s.parts.map(scene));
     out.claims.push(...s.check.slice(0, 3));
     out.sources.push(...s.sources.filter((x) => !out.sources.some((y) => y.page === x.page)));
+  }
+  return out;
+}
+
+/** What an AI painter should draw for each scene: two different views, in English. */
+export async function scenesToPaint(scenes, title, look, wishes, key, signal) {
+  const out = [];
+  for (let at = 0; at < scenes.length; at += 40) {
+    const some = scenes.slice(at, at + 40), prompt = fill(R.prompts.paint.replace("1. {{numbered}}", "{{numbered}}").replace("exactly 1 entries", `exactly ${some.length} entries`), { title, look, wishes: wished(wishes), numbered: some.map((s, i) => `${i + 1}. ${s.say}`).join("\n") });
+    out.push(...await ask(prompt, (a) => {
+      const parts = many(json(a).parts).map((p) => many(p).map((q) => one(q, 300)).filter(Boolean).slice(0, 2));
+      if (parts.length !== some.length || parts.some((p) => !p.length)) throw new Error("Gemini's answer was not complete.");
+      return parts;
+    }, key, signal));
   }
   return out;
 }

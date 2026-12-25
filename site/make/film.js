@@ -1,6 +1,8 @@
 // Turns scenes into an MP4 inside the browser: voice, photos, captions, sound. Nothing is uploaded except the words for the voice.
 import { R, LANG, VOICES, splitWords, joiner, align, aloud, share, restAfter, planShots, chunks, srt } from "./text.js";
 import { choose, credits, wait } from "./pictures.js";
+import * as clips from "./clips.js";
+import * as paint from "./paint.js";
 const FPS = 30, RATE = 48000, INK = "#091016", LIT = "#ffc83c", LOUD = -14, CEILING = 0.8;
 const FONT = '"Karigar", "Noto Sans", "Nirmala UI", "Leelawadee UI", "Ebrima", system-ui, sans-serif';
 const CARD = { short: { side: 40, top: 322, tall: 1010 }, long: { side: 90, top: 190, tall: 640 } };
@@ -205,13 +207,26 @@ export function pattern(n, w, h) {
   return c;
 }
 
+/** The moments of a clip that belong to the frames of its shot, read one after the other. */
+async function* moments({ track, from, slow }, frames) {
+  const m = await tools(false), times = Array.from({ length: frames }, (_, i) => from + i / FPS / slow);
+  let last = null;
+  try {
+    for await (const s of new m.VideoSampleSink(track).samplesAtTimestamps(times)) { if (s) { last?.close(); last = s; } yield last; }
+  } finally { last?.close(); }
+}
+
 /** Everything about one shot that does not change from frame to frame, drawn once. */
 async function stage(n, shot, photo, format) {
-  const [w, h] = R.shape[format], image = photo.blob ? await createImageBitmap(photo.blob, { imageOrientation: "from-image" }) : pattern(photo.record.drawn, w, h);
+  const [w, h] = R.shape[format], run = photo.clip && moments(photo.clip, shot.end - shot.start), one = run && (await run.next()).value;
+  if (run && !one) throw new Error("A clip could not be read. Please try again, or choose photos.");
+  const [bl, bt, br, bb] = photo.clip?.black || [0, 0, 0, 0], seen = one && { x: one.displayWidth * bl, y: one.displayHeight * bt, w: one.displayWidth * (1 - bl - br), h: one.displayHeight * (1 - bt - bb) };
+  const image = one ? board(seen.w, seen.h) : photo.blob ? await createImageBitmap(photo.blob, { imageOrientation: "from-image" }) : pattern(photo.record.drawn, w, h);
+  one?.draw(image.getContext("2d"), seen.x, seen.y, seen.w, seen.h, 0, 0, image.width, image.height);
   const sw = image.width, sh = image.height, box = layout(sw, sh, format), move = motion(n, sw, sh, box, shot.end - shot.start), spanX = 1 + Math.abs(move.x[1] - move.x[0]), spanY = 1 + Math.abs(move.y[1] - move.y[0]);
-  const still = board(box.w * spanX, box.h * spanY), x = still.getContext("2d");
+  const still = run ? board(1, 1) : board(box.w * spanX, box.h * spanY), x = still.getContext("2d");
   x.imageSmoothingQuality = "high";
-  cover(x, image, sw, sh, still.width, still.height);
+  if (!run) cover(x, image, sw, sh, still.width, still.height);
   let back = null;
   if (!box.full) { // a dark, blurred copy behind the card. Shrinking and growing is a blur that every browser can do
     const tiny = board(w / 40, h / 40), t = tiny.getContext("2d"), mid = board(w / 10, h / 10), m = mid.getContext("2d");
@@ -227,7 +242,8 @@ async function stage(n, shot, photo, format) {
     b.beginPath(); b.roundRect(box.x, box.y, box.w, box.h, 34); b.fill();
   }
   image.close?.();
-  return { still, back, box, move, frames: shot.end - shot.start };
+  if (run) image.width = image.height = 0;
+  return { still, back, box, move, frames: shot.end - shot.start, run, one, seen };
 }
 
 function drawShot(x, s, frame) {
@@ -235,7 +251,10 @@ function drawShot(x, s, frame) {
   const vw = box.w / z, vh = box.h / z, sx = still.width / 2 + box.w * mix(s.move.x) - vw / 2, sy = still.height / 2 + box.h * mix(s.move.y) - vh / 2;
   x.save();
   if (s.back) { x.drawImage(s.back, 0, 0); x.beginPath(); x.roundRect(box.x, box.y, box.w, box.h, 34); x.clip(); }
-  x.drawImage(still, Math.max(0, sx), Math.max(0, sy), Math.min(vw, still.width), Math.min(vh, still.height), box.x, box.y, box.w, box.h);
+  if (s.one) { // a moving clip fills the box
+    const { x: left, y: top, w, h } = s.seen, k = Math.max(box.w / w, box.h / h), cw = box.w / k, ch = box.h / k;
+    s.one.draw(x, left + (w - cw) / 2, top + (h - ch) / 2, cw, ch, box.x, box.y, box.w, box.h);
+  } else x.drawImage(still, Math.max(0, sx), Math.max(0, sy), Math.min(vw, still.width), Math.min(vh, still.height), box.x, box.y, box.w, box.h);
   x.restore();
 }
 
@@ -350,12 +369,24 @@ async function place() { // long films are written to the browser's own disk spa
 
 const catchUp = (() => { const c = new MessageChannel(), q = []; c.port1.onmessage = () => q.shift()?.(); return () => new Promise((ok) => { q.push(ok); c.port2.postMessage(0); }); })();
 
-export async function makeFilm({ scenes, language, voice, format, own = [], names = [], sources = [], canvas, tell, signal }) {
+export async function makeFilm({ scenes, language, voice, format, own = [], names = [], sources = [], show = "photos", title = "", look = "photo", wishes = "", key = "", canvas, tell, signal }) {
   const m = await tools(false), enc = await encoder(format);
   await fonts();
   const track = await record(scenes, language, voice, format, names, tell, signal);
   const shots = planShots(track.scenes, track.duration, format);
-  const { photos, trouble } = await choose(scenes, shots, format === "short", own, (n, all) => tell("pictures", n, all), signal);
+  const tall = format === "short", all = [...shots.keys()].filter((n) => n >= own.length), told = (what) => (n, of) => tell("pictures", n, of, what);
+  let ready = new Map(), note = "";
+  if (show === "clips" || show === "mixed") ready = await clips.find(m, scenes, shots, all, show === "mixed", tall, told("clip"), signal);
+  else if (show === "ai") ({ found: ready, trouble: note } = await paint.find(scenes, shots, { title, look, wishes, key }, tall, told("AI picture"), signal));
+  for (const o of own) if (o.film) try { o.clip = await clips.open(m, o.film, 1, 0, false); } catch (e) { throw new Error(`“${o.film.name}” could not be used: ${e.message}`); }
+  const { photos, trouble } = await choose(scenes, shots, tall, own, ready, told("photo"), signal);
+  const reached = new Map();
+  photos.forEach((p, i) => { // the visitor's own video simply plays on from shot to shot, and begins again when it is over
+    if (!p.film) return;
+    const need = (shots[i].end - shots[i].start) / FPS, { first, last } = p.clip, at = reached.get(p.film) ?? first, from = at + need > last ? first : at;
+    reached.set(p.film, from + need);
+    photos[i] = { ...p, clip: { ...p.clip, from, slow: Math.max(1, need / Math.max(0.1, last - first - 0.05)) } };
+  });
 
   const aac = await m.canEncodeAudio("aac", { numberOfChannels: 2, sampleRate: RATE, bitrate: 160000 });
   if (!aac) await tools(true);
@@ -366,14 +397,15 @@ export async function makeFilm({ scenes, language, voice, format, own = [], name
   const video = new m.CanvasSource(canvas, { codec: enc.codec, bitrate: enc.bitrate, keyFrameInterval: 2 }), audio = new m.AudioBufferSource({ codec: "aac", bitrate: 160000 });
   output.addVideoTrack(video, { frameRate: FPS });
   output.addAudioTrack(audio);
-  let finished = false;
+  let finished = false, scene = null;
   try {
     await output.start();
     const evs = events(track, scenes, language, format).sort((a, b) => a.s - b.s), words = board(enc.width, enc.height), wx = words.getContext("2d");
-    let k = -1, scene = null, sounds = 0, first = 0, shown = "";
+    let k = -1, sounds = 0, first = 0, shown = "";
     for (let f = 0; f < track.frames; f++) {
       const t = f / FPS;
-      if (k < 0 || f >= shots[k].end) { k++; scene = await stage(k, shots[k], photos[k], format); }
+      if (k < 0 || f >= shots[k].end) { k++; await scene?.run?.return(); scene = await stage(k, shots[k], photos[k], format); }
+      else if (scene.run) scene.one = (await scene.run.next()).value || scene.one;
       while (sounds < track.scenes.length && track.scenes[sounds].start < t + 1.5) await audio.add(await soundOf(track, sounds++));
       x.setTransform(enc.k, 0, 0, enc.k, 0, 0);
       drawShot(x, scene, f - shots[k].start);
@@ -395,10 +427,15 @@ export async function makeFilm({ scenes, language, voice, format, own = [], name
     video.close(); audio.close();
     await output.finalize();
     finished = true;
-  } finally { if (!finished) await output.cancel().catch(() => {}); }
+  } finally { await scene?.run?.return(); if (!finished) await output.cancel().catch(() => {}); }
   const blob = disk ? await disk.handle.getFile() : new Blob([target.buffer], { type: "video/mp4" });
   if (blob.size < 20000) throw new Error("The video came out empty. Please try again.");
   tell("film", track.frames, track.frames);
-  return { blob, duration: track.duration, width: enc.width, height: enc.height, codec: enc.codec, srt: srt(track.scenes, track.duration, language), credits: credits(photos, sources), trouble, voice: track.voice,
+  return { blob, duration: track.duration, width: enc.width, height: enc.height, codec: enc.codec, srt: srt(track.scenes, track.duration, language), credits: credits(photos, sources), trouble: note || trouble, clips: photos.filter((p) => p.clip).length, ai: photos.filter((p) => p.record?.ai).length, voice: track.voice,
     drawn: photos.filter((p) => p.record?.drawn !== undefined).length, shots: shots.length, frames: track.frames };
+}
+
+/** Can this browser read this video of the visitor? */
+export async function playable(file) {
+  try { const m = await tools(false); await clips.open(m, file, 1, 0, false); return true; } catch { return false; }
 }
