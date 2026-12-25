@@ -93,6 +93,34 @@ def test_a_silent_service_is_explained(api, monkeypatch):
     assert code == 502 and "another voice" in body["error"]
 
 
+def test_the_voice_library_accepts_every_voice(api):
+    import edge_tts
+    from tubekarigar import voice
+    for name in languages.VOICES:  # Inuktitut was refused by its short name
+        assert api.VOICE.fullmatch(name) and api.whole(name) == voice.whole(name)
+        edge_tts.Communicate("x", api.whole(name))
+
+
+def test_a_voice_that_has_gone_quiet_is_not_waited_for(api, monkeypatch):
+    from edge_tts import exceptions
+    from tubekarigar import util, voice
+    calls = []
+
+    async def quiet(text, name, rate):
+        calls.append(name)
+        raise exceptions.ConnectionClosedBeforeAudio("closed")
+    monkeypatch.setattr(api, "speak", quiet)
+    monkeypatch.setattr(api.time, "sleep", lambda s: None)
+    code, said = api.answer({"text": "Hej", "voice": "da-DK-ChristelNeural", "rate": 0})
+    assert code == 502 and said["silent"] and len(calls) == 2
+    calls.clear()
+    monkeypatch.setattr(voice, "_edge_one", quiet)
+    monkeypatch.setattr(voice, "rest", lambda s: None)
+    with pytest.raises(util.Problem, match="did not answer"):
+        voice.edge("Hej", "da-DK-ChristelNeural", "da", "short")
+    assert len(calls) == 2
+
+
 def test_only_this_website_may_use_the_voice(api, monkeypatch):
     class Ask:
         def __init__(self, **h):

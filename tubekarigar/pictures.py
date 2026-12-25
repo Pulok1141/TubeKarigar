@@ -302,7 +302,8 @@ _NOT_A_PHOTO = {"logo", "map", "diagram", "chart", "flag", "stamp", "poster", "i
                 "signature", "seal", "emblem", "cover", "comparison", "statistics", "levels", "simulation", "render", "svg", "ph", "manuscript", "fol", "folio", "codex", "engraving", "lithograph"}
 _HEAVY = {"scandal", "corruption", "controversy", "massacre", "disaster", "attack", "war", "murder", "killing", "death", "crash", "riot", "genocide", "bombing", "assassination", "suicide", "terrorism", "rape",
           "accident", "crime", "criticism", "conspiracy", "sinking", "collapse", "execution"}
-_EVENTS = {"minister", "president", "parliament", "ceremony", "conference", "meeting", "award", "summit", "army", "military", "election", "protest", "politician", "governor", "delegation", "inauguration"}
+_EVENTS = {"minister", "president", "parliament", "ceremony", "conference", "meeting", "award", "summit", "army", "military", "election", "protest", "politician", "governor", "delegation", "inauguration",
+           "navy", "naval", "squadron", "soldier", "soldiers", "troops", "marines", "airmen", "warship", "missile"}
 # “Beta Tea House” is a shop front, not tea.
 _PLACES = {"house", "building", "shop", "store", "office", "hotel", "restaurant", "museum", "company", "headquarters", "factory", "street", "road", "station", "school", "church", "entrance", "facade", "mall", "bar", "pub"}
 

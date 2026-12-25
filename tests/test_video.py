@@ -267,6 +267,14 @@ def test_charts_and_logos_are_told_from_photos(data, make, graphic):
     assert pictures.is_graphic(data / "x.jpg") is graphic
 
 
+def test_warships_and_soldiers_come_after_the_place_itself():
+    def photo(title):
+        return {"title": title, "url": "https://x/a.jpg", "width": 3000, "height": 2000}
+    navy, plain = photo("A Navy squadron flies past Mount Fuji"), photo("Snow on Mount Fuji")
+    assert pictures.ranked("Mount Fuji", [navy, plain]) == [plain, navy]
+    assert pictures.ranked("navy squadron", [navy, plain])[0] is navy  # unless the film is about them
+
+
 def test_general_words_are_never_searched_alone():
     assert pictures._phrases("coffee ceremony") == ["coffee ceremony", "coffee"]  # “ceremony” alone brings military parades
     assert pictures._phrases("brave fox")[:2] == ["brave fox", "fox"] and pictures._phrases("happy people") == ["happy people"]

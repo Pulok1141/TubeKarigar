@@ -46,10 +46,16 @@ def twice_the_quality() -> None:
     Line.send_str = better
 
 
+def whole(voice: str) -> str:
+    """The voice's full name. The library refuses the short names of some languages, such as Inuktitut."""
+    place, name = voice.rsplit("-", 1)
+    return f"Microsoft Server Speech Text to Speech Voice ({place}, {name})"
+
+
 async def speak(text: str, voice: str, rate: str) -> tuple[bytes, list]:
     import edge_tts
     audio, words = bytearray(), []
-    async for part in edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary").stream():
+    async for part in edge_tts.Communicate(text, whole(voice), rate=rate, boundary="WordBoundary").stream():
         if part["type"] == "audio":
             audio += part["data"]
         elif part["type"] == "WordBoundary":
@@ -65,6 +71,7 @@ def answer(b: dict) -> tuple[int, dict]:
     if len(text) > MOST:
         return 413, {"error": f"At most {MOST} letters at a time."}
     twice_the_quality()
+    silent = 0
     for tries in range(3):
         try:
             _finer.set(tries < 2)  # the last try asks for exactly what the library knows
@@ -73,6 +80,9 @@ def answer(b: dict) -> tuple[int, dict]:
                 return 200, {"audio": base64.b64encode(audio).decode(), "words": words}
         except Exception as e:  # the library raises many different network errors
             print("voice:", type(e).__name__, str(e)[:120])
+            silent += type(e).__name__ == "ConnectionClosedBeforeAudio"
+            if silent == 2:  # this voice has gone quiet, sometimes for days. The page takes another one at once
+                return 502, {"error": "This voice is not answering at the moment. Choose another voice.", "silent": True}
         time.sleep(0.6 * (tries + 1))
     return 502, {"error": "The voice service did not answer. Try again in a moment, or choose another voice."}
 

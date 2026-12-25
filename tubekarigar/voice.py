@@ -109,10 +109,16 @@ def _twice_the_quality() -> None:
     Line.send_str = better
 
 
+def whole(voice: str) -> str:
+    """The voice's full name. The library refuses the short names of some languages, such as Inuktitut."""
+    place, name = voice.rsplit("-", 1)
+    return f"Microsoft Server Speech Text to Speech Voice ({place}, {name})"
+
+
 async def _edge_one(text: str, voice: str, rate: str) -> tuple[bytes, list]:
     import edge_tts
     audio, events = bytearray(), []
-    async for part in edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary").stream():
+    async for part in edge_tts.Communicate(text, whole(voice), rate=rate, boundary="WordBoundary").stream():
         if part["type"] == "audio":
             audio += part["data"]
         elif part["type"] == "WordBoundary":
@@ -172,7 +178,7 @@ def edge(text: str, voice: str, language: str, fmt: str, n: int = 0, own=()) -> 
     said = [x for _, x in groups]
     rate = f"{(6 if fmt == 'short' else 0) + PACE[n % len(PACE)]:+d}%"
     _twice_the_quality()
-    why = ""
+    why, silent = "", 0
     for attempt in range(3):
         try:
             _finer.set(attempt < 2)  # the last try asks for exactly what the library knows
@@ -186,6 +192,9 @@ def edge(text: str, voice: str, language: str, fmt: str, n: int = 0, own=()) -> 
         except Exception as e:  # the library raises many different network errors
             why = type(e).__name__
             log.info("edge voice attempt %d: %s: %s", attempt + 1, why, e)
+            silent += why == "ConnectionClosedBeforeAudio"
+            if silent == 2:  # this voice has gone quiet, sometimes for days: do not make people wait for it
+                break
             if attempt < 2:
                 rest(1.5 * (attempt + 1))
     breaker.failed(f"Edge voice {voice}")

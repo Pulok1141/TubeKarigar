@@ -20,8 +20,8 @@ export async function speak(text, voice, rate, signal) {
     }
     const other = document.querySelector('meta[name="voice"]')?.content;
     if (other && service !== other && (!r || !type.includes("json"))) { service = other; continue; } // this copy of the site has no voice of its own
-    const why = type.includes("json") ? (await r.json()).error : "";
-    if (tries >= 2 || (r && [400, 403, 413].includes(r.status))) throw new Error(why || "The voice service did not answer. Check your internet connection and try again.");
+    const { error: why = "", silent = false } = type.includes("json") ? await r.json() : {};
+    if (silent || tries >= 2 || (r && [400, 403, 413].includes(r.status))) throw new Error(why || "The voice service did not answer. Check your internet connection and try again.");
     await wait(r?.status === 429 ? 20000 : 1500 * (tries + 1), signal);
   }
 }
