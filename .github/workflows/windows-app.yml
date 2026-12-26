@@ -6,6 +6,8 @@ on:
       minutes:
         description: "Also make one long video of this many minutes (0: no)"
         default: "0"
+  push:
+    tags: ["try-*"]   # try-12 also makes a video of 12 minutes
   release:
     types: [published]
 permissions:
@@ -41,7 +43,8 @@ jobs:
           pip install --quiet requests
           python tools/try_app.py 0
           if ($LASTEXITCODE) { Get-Content "$app\data\*.log" -Tail 60 -ErrorAction SilentlyContinue; exit 1 }
-          if ("${{ inputs.minutes }}" -notin "", "0") { python tools/try_app.py ${{ inputs.minutes }}; if ($LASTEXITCODE) { exit 1 } }
+          $minutes = if ($env:GITHUB_REF_NAME -match '^try-(\d+)') { $Matches[1] } else { "${{ inputs.minutes }}" }
+          if ($minutes -notin "", "0") { python tools/try_app.py $minutes; if ($LASTEXITCODE) { exit 1 } }
       - uses: actions/upload-artifact@v7
         with:
           name: TubeKarigar-Setup

@@ -35,11 +35,14 @@ def main(minutes: float) -> None:
         if now != said and int(time.time() - began) % 20 < 2:
             print(f"{time.time() - began:5.0f} s", now, flush=True)
             said = now
-        assert time.time() - began < 3600 * 2, "too slow"
+        if time.time() - began > 3600 * 1.6:
+            print(f"::error::{minutes:g} minutes: still at {now} after {time.time() - began:.0f} s")
+            raise SystemExit(1)
         time.sleep(2)
-    bad = [c["name"] for c in j.get("checks") or [] if not c["ok"]]
-    print(f"{j['status']} after {time.time() - began:.0f} s", "| voice:", j["steps"]["voice"].get("note"), "| pictures:", j["steps"]["pictures"].get("note"), "| failed checks:", bad, "|", j.get("error") or "no error")
-    assert j["status"] not in ("failed", "stopped") and not bad
+    bad = [f"{c['name']}: {c['text']}" for c in j.get("checks") or [] if not c["ok"]]
+    good = j["status"] not in ("failed", "stopped") and not bad
+    print(f"::{'notice' if good else 'error'}::{minutes:g} minutes: {j['status']} after {time.time() - began:.0f} s", "| voice:", j["steps"]["voice"].get("note"), "| pictures:", j["steps"]["pictures"].get("note"), "| failed checks:", bad, "|", j.get("error") or "no error")
+    raise SystemExit(0 if good else 1)
 
 
 if __name__ == "__main__":
