@@ -393,13 +393,14 @@ def download(rec: dict) -> Path:
 APART = 30  # shots between two showings of the same photo
 
 
-def is_graphic(path: Path) -> bool:
+def judged(path: Path) -> str:
+    """“dark” when it is nearly black everywhere and would look like a hole in the film, “graphic” for charts and logos, otherwise nothing."""
     try:
         raw = run_ffmpeg(["-i", path, "-frames:v", "1", "-vf", "scale=160:160:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], timeout=30, quiet=True).stdout
         a = np.frombuffer(raw, np.uint8).reshape(160, 160, 3).astype(np.int16)
     except (Problem, ValueError):
-        return False
-    return flat(a)
+        return ""
+    return "dark" if (a.mean(2) < 22).mean() >= 0.96 else "graphic" if flat(a) else ""
 
 
 def flat(a: np.ndarray) -> bool:
@@ -549,18 +550,18 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
             looks.add(alike(rec["title"]))
     looks.clear()
     broken: dict[str, Problem] = {}
-    graphics: dict[str, bool] = {}
+    judgement: dict[str, str] = {}
     reserve: list[tuple[Path, dict, str]] = []  # charts, logos, political events: better than a drawn background, but only just
     asked = _said(" ".join(_searches(scenes)))
 
-    def graphic(rec: dict, path: Path) -> bool:
-        if rec["id"] not in graphics:
-            graphics[rec["id"]] = rec["source"] not in ("Pixabay", "Pexels") and is_graphic(path)
-        return graphics[rec["id"]]
+    def looks_like(rec: dict, path: Path) -> str:
+        if rec["id"] not in judgement:
+            judgement[rec["id"]] = judged(path)
+        return "" if judgement[rec["id"]] == "graphic" and rec["source"] in ("Pixabay", "Pexels") else judgement[rec["id"]]
 
     def fetch(rec: dict) -> None:
         try:
-            graphic(rec, download(rec))
+            looks_like(rec, download(rec))
         except Problem as e:
             broken[rec["id"]] = e
     tick(len(ready), len(shots), "")
@@ -604,10 +605,10 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
                     break
                 continue
             h = file_digest(path)
-            if h in seen:  # the same photo listed twice under different names
+            if h in seen or looks_like(rec, path) == "dark":  # the same photo listed twice under different names, or one that is almost black
                 continue
             seen.add(h)
-            if passed_over < 4 and (graphic(rec, path) or _said(rec["title"]) & _EVENTS - asked):
+            if passed_over < 4 and (looks_like(rec, path) == "graphic" or _said(rec["title"]) & _EVENTS - asked):
                 passed_over += 1
                 reserve.append((path, rec, h))
                 continue
@@ -621,7 +622,7 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
                 path = download(rec)
             except Problem:
                 continue
-            if (h := file_digest(path)) not in seen:
+            if (h := file_digest(path)) not in seen and looks_like(rec, path) != "dark":
                 seen.add(h)
                 refusals.pop(host(rec), None)
                 found = (path, rec, h)

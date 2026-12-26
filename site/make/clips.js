@@ -1,6 +1,6 @@
 // Free moving clips from Wikimedia Commons and NASA, read by the visitor's own browser. The same rules as tubekarigar/clips.py.
 import { R } from "./text.js";
-import { COMMONS, FREE, GENERAL, HEAVY, EVENTS, alike, isGraphic, meets, minus, phrases, plain, ranked, said, wait, wiki, wordsOf } from "./pictures.js";
+import { COMMONS, FREE, GENERAL, HEAVY, EVENTS, alike, judged, meets, minus, phrases, plain, ranked, said, wait, wiki, wordsOf } from "./pictures.js";
 const TALK = new Set(R.talk), LAND = new Set(R.land), FINE = new Set(R.fine), INFO = { prop: "videoinfo|categories", viprop: "url|size|mime|derivatives|extmetadata", cllimit: "max", clshow: "!hidden" };
 const LARGEST = 16e6, ALL = (navigator.deviceMemory || 4) > 4 ? 320e6 : 160e6, SPOTS = [0.12, 0.45, 0.75], ROOM = 4;
 
@@ -119,7 +119,7 @@ export async function open(m, file, need, spot = 0, strict = true) {
       const a = c.canvas.getContext("2d").getImageData(0, 0, 64, 64).data, grey = new Float32Array(4096), rows = new Float32Array(64), columns = new Float32Array(64);
       let sum = 0, step = 0;
       for (let i = 0; i < 4096; i++) { grey[i] = (a[i * 4] + a[i * 4 + 1] + a[i * 4 + 2]) / 3; sum += grey[i]; rows[i >> 6] = Math.max(rows[i >> 6], grey[i]); columns[i & 63] = Math.max(columns[i & 63], grey[i]); if (was) step += Math.abs(grey[i] - was[i]); }
-      looks.push({ light: sum / 4096, step: step / 4096, rows, columns, graphic: looks.length % 8 === 4 && isGraphic(c.canvas) && even(a) });
+      looks.push({ light: sum / 4096, step: step / 4096, rows, columns, graphic: looks.length % 8 === 4 && judged(c.canvas) === "graphic" && even(a) });
       was = grey;
     }
     const usual = looks.map((l) => l.step).sort((a, b) => a - b)[looks.length >> 1] || 0, edges = [0, ...looks.flatMap((l, i) => (i && l.step > 16 && l.step > 5 * usual + 4 ? [i] : [])), looks.length];

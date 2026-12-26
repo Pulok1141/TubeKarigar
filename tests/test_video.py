@@ -275,12 +275,27 @@ def test_without_an_album_the_photos_of_the_article_are_used(fake):
     assert pictures.commons("Wide Sahara", True) == []  # no article shares a word with it: better none than a wrong one
 
 
-@pytest.mark.parametrize("make, graphic", [("color=white:s=900x900,drawbox=300:300:200:200:red:fill", True), ("color=gray:s=900x900,drawbox=300:300:200:200:green:fill", True),
-                                           ("color=black:s=900x900,drawbox=300:300:200:200:white:fill", False), ("testsrc2=s=900x900,noise=alls=30:allf=t", False)])
-def test_charts_and_logos_are_told_from_photos(data, make, graphic):
+@pytest.mark.parametrize("make, kind", [("color=white:s=900x900,drawbox=300:300:200:200:red:fill", "graphic"), ("color=gray:s=900x900,drawbox=300:300:200:200:green:fill", "graphic"),
+                                           ("color=black:s=900x900,drawbox=300:300:200:200:white:fill", ""), ("testsrc2=s=900x900,noise=alls=30:allf=t", ""),
+                                        ("color=0x0a0a0c:s=900x900,noise=alls=6:allf=t,drawbox=300:300:90:90:white:fill", "dark")])
+def test_charts_logos_and_black_photos_are_told_from_the_others(data, make, kind):
     data.mkdir(parents=True, exist_ok=True)
     util.run_ffmpeg(["-f", "lavfi", "-i", make, "-frames:v", "1", "-update", "1", data / "x.jpg"])
-    assert pictures.is_graphic(data / "x.jpg") is graphic
+    assert pictures.judged(data / "x.jpg") == kind
+
+
+def test_a_photo_that_is_almost_black_is_never_shown(fake, monkeypatch):
+    dark = set()
+
+    def judged(path):
+        h = util.file_digest(path)
+        if int(h[0], 16) % 2:
+            dark.add(h)
+        return "dark" if h in dark else ""
+    monkeypatch.setattr(pictures, "judged", judged)
+    job = only_pictures(monkeypatch)
+    shots = util.read_json(job.dir / "pictures.json")["shots"]
+    assert dark and shots and not {s["hash"] for s in shots} & dark
 
 
 def test_warships_and_soldiers_come_after_the_place_itself():

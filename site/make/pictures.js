@@ -104,14 +104,16 @@ export async function articles(phrase, language, signal) {
   } catch { signal?.throwIfAborted(); return []; }
 }
 
-/** Charts, logos and cut-outs have large, perfectly even bright areas. Photos do not. */
-export function isGraphic(image) {
+/** "graphic" for charts, logos and cut-outs: they have large, perfectly even bright areas. "dark" for a photo that is nearly black everywhere and would look like a hole in the film. */
+export function judged(image) {
   const c = document.createElement("canvas"), n = 120;
   c.width = c.height = n;
   const x = c.getContext("2d", { willReadFrequently: true });
   x.drawImage(image, 0, 0, n, n);
   const a = x.getImageData(0, 0, n, n).data;
-  let even = 0;
+  let even = 0, black = 0;
+  for (let p = 0; p < a.length; p += 4) if (a[p] + a[p + 1] + a[p + 2] < 66) black++;
+  if (black / (n * n) >= 0.96) return "dark";
   for (let i = 0; i < n * (n - 1); i++) {
     if (i % n === n - 1) continue;
     const p = i * 4;
@@ -119,7 +121,7 @@ export function isGraphic(image) {
     for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(a[p + k] - a[p + 4 + k]), Math.abs(a[p + k] - a[p + n * 4 + k]));
     if (d <= 1 && a[p] + a[p + 1] + a[p + 2] > 180) even++;
   }
-  return even / (n * n) >= 0.5;
+  return even / (n * n) >= 0.5 ? "graphic" : "";
 }
 
 export const alike = (t) => (t.toLowerCase().match(/\p{L}{3,}/gu) || []).filter((w) => !FILLER.has(w)).slice(0, 3).join(" ");
@@ -153,10 +155,11 @@ export async function choose(scenes, shots, tall, own, ready, tell, signal) {
       try {
         const a = await fetch(r.url, { signal });
         if (!a.ok) { refused++; if (a.status === 429) await wait(2500, signal); continue; }
-        const blob = await a.blob(), image = await createImageBitmap(blob), graphic = graphics < 3 && isGraphic(image);
+        const blob = await a.blob(), image = await createImageBitmap(blob), look = judged(image);
         image.close();
         refused = 0;
-        if (graphic) { graphics++; spare ||= { blob, record: r }; continue; }
+        if (look === "dark") continue;
+        if (look && graphics < 3) { graphics++; spare ||= { blob, record: r }; continue; }
         looks.add(alike(r.title));
         got = { blob, record: r };
         break;
