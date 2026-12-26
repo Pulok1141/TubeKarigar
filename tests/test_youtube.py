@@ -317,6 +317,22 @@ def test_a_thumbnail_that_is_refused_does_not_spoil_the_upload(web, google):
     assert s["extras"] == {"captions": "done", "thumbnail": "done"} and len(google.videos) == 1
 
 
+def test_a_video_over_15_minutes_says_beforehand_what_youtube_asks_for(web, google):
+    connect(web)
+    for minutes, warned in ((14, False), (15, True), (40, True)):
+        job = film(pieces=minutes, seconds=60)
+        assert ("youtube.com/verify" in web.get(f"/api/jobs/{job.id}/upload").json["long"]) == warned
+    google.uploaded, google.rejected = "rejected", "length"
+    s = sent(web, job)
+    assert s["seen"]["upload"] == "rejected" and "over 15 minutes" in s["seen"]["why"] and "youtube.com/verify" in s["seen"]["why"]
+
+
+def test_a_reason_the_app_does_not_know_is_shown_as_youtube_says_it(web, google):
+    connect(web)
+    google.uploaded, google.rejected = "rejected", "trademark"
+    assert sent(web, film())["seen"]["why"] == "trademark"
+
+
 def test_a_short_gets_its_thumbnail_too(web, google):
     connect(web)
     s = sent(web, film("short"))

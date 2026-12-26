@@ -23,7 +23,7 @@ class Google:
         self.scope, self.channel, self.lifetime, self.say_no = SCOPE, "River Stories", None, False
         self.channel_id = "UC123"
         self.captions, self.thumbnails, self.revoked, self.pieces, self.metas = {}, {}, [], [], []
-        self.uploaded, self.looks = "processed", 0
+        self.uploaded, self.rejected, self.looks = "processed", "", 0
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -105,7 +105,8 @@ class Google:
                 if what == "videos":
                     outer.looks += 1
                     v = outer.videos.get(q["id"])
-                    return self.send(200, {"items": [{"id": q["id"], "status": {**v["meta"]["status"], "uploadStatus": outer.uploaded if outer.looks > 2 else "uploaded"},
+                    return self.send(200, {"items": [{"id": q["id"], "status": {**v["meta"]["status"], "uploadStatus": outer.uploaded if outer.looks > 2 else "uploaded",
+                                                                 **({"rejectionReason": outer.rejected} if outer.rejected and outer.looks > 2 else {})},
                                                       "processingDetails": {"processingStatus": "processing"}}] if v else []})
                 if what == "captions":
                     line = re.search(r"boundary=(\S+)", self.headers["Content-Type"])[1].encode()

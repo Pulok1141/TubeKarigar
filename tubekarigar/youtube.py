@@ -418,6 +418,12 @@ def change(folder: Path, **kw) -> dict:
         return d
 
 
+def long(folder: Path) -> str:
+    """A word of warning before a long video goes up. The app cannot ask YouTube whether the phone number is confirmed."""
+    seconds = (read_json(folder / "voice.json") or {}).get("duration") or 0
+    return "This video is over 15 minutes. YouTube takes those only from channels with a confirmed phone number. If you have not done that yet, open youtube.com/verify first." if seconds > 895 else ""
+
+
 def shown(folder: Path) -> dict | None:
     """What the page and the bot may see of it."""
     d = state(folder)
@@ -553,6 +559,10 @@ def _thumbnail(job: Job, video: str, check) -> str:
     return f"The thumbnail was not added. {explain(r)}"
 
 
+WHY = {"length": "it is over 15 minutes, and the channel has no confirmed phone number yet. Open youtube.com/verify, then upload it again in YouTube Studio",
+       "tooSmall": "the file is too small", "duplicate": "the same video is already there", "copyright": "a copyright claim", "claim": "a copyright claim"}
+
+
 def look(folder: Path, check=lambda: None) -> dict:
     """What YouTube itself says about the video now."""
     video = state(folder)["video"]
@@ -562,7 +572,7 @@ def look(folder: Path, check=lambda: None) -> dict:
     items = _json(r).get("items") or []
     s = items[0].get("status") or {} if items else {}
     seen = {"upload": s.get("uploadStatus") or "gone", "privacy": s.get("privacyStatus") or "", "publish_at": s.get("publishAt") or "",
-            "why": s.get("failureReason") or s.get("rejectionReason") or "", "work": (items[0].get("processingDetails") or {}).get("processingStatus") or "" if items else "", "at": time.time()}
+            "why": WHY.get(why := s.get("failureReason") or s.get("rejectionReason") or "", why), "work": (items[0].get("processingDetails") or {}).get("processingStatus") or "" if items else "", "at": time.time()}
     change(folder, seen=seen)
     return seen
 

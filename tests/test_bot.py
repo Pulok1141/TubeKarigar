@@ -424,6 +424,14 @@ def test_an_upload_started_on_the_page_is_told_too(app, phone, google):
     assert len(google.videos) == 1
 
 
+def test_a_long_film_says_on_the_phone_what_youtube_asks_for(app, phone, google):
+    paired(app, phone)
+    for minutes, warned in ((5, False), (20, True)):
+        app.bot.review(film(pieces=minutes, seconds=60))
+        until(lambda: "Before it goes up" in text(phone))
+        assert ("youtube.com/verify" in text(phone)) == warned
+
+
 def test_an_upload_that_may_have_arrived_is_sent_again_only_after_you_looked(app, phone, google):
     paired(app, phone)
     google.trouble = ["", "", "", "drop and expire"]

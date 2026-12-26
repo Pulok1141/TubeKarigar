@@ -282,7 +282,7 @@ SERVICES: dict[str, Service] = {s.id: s for s in [
             "https://console.cloud.google.com/projectcreate",
             (("Create a project. Any name is fine, and no bank card is needed.", "https://console.cloud.google.com/projectcreate"),
              ("Press “Enable” on the page of the YouTube Data API v3.", "https://console.cloud.google.com/apis/library/youtube.googleapis.com"),
-             ("Under “Audience”, choose “Personal” if Google offers it: then you sign in once. Otherwise choose “External” and add your own email address as a test user. Google then asks you to sign in again every 7 days.",
+             ("Under “Audience”, choose “External” and add your own email address as a test user. Google then asks you to sign in again every 7 days.",
               "https://console.cloud.google.com/auth/audience"),
              ("Under “Clients”, create a client of the type “Desktop app” and download its .json file.", "https://console.cloud.google.com/auth/clients"),
              "Choose that file here and press “Test and save”. Then press “Connect my channel”."),

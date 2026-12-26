@@ -334,7 +334,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         job = finished_or_problem(jid)
         first, saved = youtube.suggested(job), youtube.state(job.dir).get("details") or {}
         thumb.ready(job)
-        return jsonify(answers={**first, **saved, **({"cut": False} if "description" in saved else {})}, categories=list(youtube.CATEGORIES.items()), privacy=list(youtube.PRIVACY.items()), styles=list(thumb.STYLES.items()),
+        return jsonify(long=youtube.long(job.dir), answers={**first, **saved, **({"cut": False} if "description" in saved else {})}, categories=list(youtube.CATEGORIES.items()), privacy=list(youtube.PRIVACY.items()), styles=list(thumb.STYLES.items()),
                        thumbnail=read_json(job.dir / "thumbnail.json"), shots=len((read_json(job.dir / "pictures.json") or {}).get("shots") or []))
 
     @app.post("/api/jobs/<jid>/upload")

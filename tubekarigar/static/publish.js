@@ -147,6 +147,7 @@ function filled(job, d) {
   el("fieldset", {}, el("legend", { class: "label" }, "Is it made for children?"), el("div", { class: "shape plain" }, kid(false, "No"), kid(true, "Yes, for children")),
     el("p", { class: "soft small" }, "YouTube asks this for every video, by law. Say yes only when children are the people it is made for.")),
   tick("synthetic", "It shows AI pictures that look real. YouTube then tells viewers"), tick("captions", "Add the subtitles"), tick("thumbnail", "Use this thumbnail"),
+  d.long ? el("p", { class: "hint" }, d.long) : null,
   el("div", { class: "actions" }, go), promise, byHand(job, () => a));
   return [el("div", { class: "publish-pair" }, thumbnailMaker(job, d), form)];
 }
@@ -191,7 +192,7 @@ function patchChannel(saved) {
     const off = el("button", { type: "button", class: "quiet", onclick: () => act(off, async () => { await api("/api/youtube", {}, "DELETE"); await refresh(); toast("Your channel is disconnected."); }) }, "Disconnect");
     const again = el("button", { type: "button", class: c.again ? "go" : "", onclick: () => act(again, connectChannel, "Opening Google…") }, "Connect again");
     return [el("h3", {}, c.name), el("p", { class: `answer ${c.again ? "bad_key" : "works"}` }, c.again ? "Google asks you to sign in again." : "Connected. Videos go up only after you approve them."),
-      c.ends && !c.again ? el("p", { class: "small soft" }, `Google asks you to sign in again on ${day(c.ends)}. To be asked only once, press “Publish app” or choose “Personal” under Audience in Google Cloud.`) : null,
+      c.ends && !c.again ? el("p", { class: "small soft" }, `Google asks you to sign in again on ${day(c.ends)}. To be asked only once, press “Publish app” under Audience in Google Cloud. Google wants a home page and a privacy page under Branding first.`) : null,
       el("div", { class: "actions" }, again, off), signingIn()];
   });
 }

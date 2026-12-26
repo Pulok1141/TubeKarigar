@@ -2,6 +2,7 @@
 
 ## Next
 
+- Before a video over 15 minutes goes up, the app and the bot say that YouTube asks for a confirmed phone number. If YouTube turns a video down, the reason is shown in plain words.
 - After the file from Google or the bot token is saved, the next button, “Connect my channel” or “Pair my phone”, comes into view by itself.
 
 ## 0.2.0

@@ -531,6 +531,7 @@ class Bot:
             "<b>Before it goes up</b>", f"Channel: {e(channel['name'])}", f"Title: {e(d['title'])}", f"Description: {e(cut(d['description'], 500))}", f"Tags: {e(', '.join(d['tags'])) or 'none'}",
             "Who may watch: only you. You can change that afterwards.", "YouTube tells viewers that it shows realistic AI pictures." if d["synthetic"] else "",
             "\n<b>Facts to check yourself</b>\n" + "\n".join(f"• {e(cut(c, 160))}" for c in claims[:5]) if claims else "",
+            f"\n{youtube.long(job.dir)}" if youtube.long(job.dir) else "",
             "\nIs it made for children? YouTube asks this for every video, by law. Your answer sends it off.") if x),
             [[key("No, not for children: upload", f"ok:{job.id}:0")], [key("Yes, for children: upload", f"ok:{job.id}:1")], [key("Do not upload", f"no:{job.id}")]])
 
@@ -542,7 +543,7 @@ class Bot:
         at = d.get("publish_at") if d.get("privacy") == "later" else ""
         lines = [f"<b>{e(job.state['title'])}</b> is on {e(up.get('channel') or 'YouTube')}. " + (f"It becomes public on {at[:16].replace('T', ' at ')} UTC." if at else SEEN_BY.get(now, ""))]
         if seen.get("upload") in ("failed", "rejected", "deleted", "gone"):
-            lines.append("YouTube did not keep it. Look in YouTube Studio on the computer.")
+            lines.append("YouTube did not keep it" + (f": {e(seen['why'])}." if seen.get("why") else ". Look in YouTube Studio on the computer."))
         lines += [f"{what}: {e(up['extras'][k])}" for k, what in (("captions", "Subtitles"), ("thumbnail", "Thumbnail")) if (up.get("extras") or {}).get(k) not in (None, "done")]
         change = [key("Make it public", f"ask:{job.id}:public")] if now != "public" else [key("Make it private", f"set:{job.id}:private")]
         if now == "private":
