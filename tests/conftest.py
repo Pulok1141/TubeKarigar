@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import fakes  # noqa: E402
-from tubekarigar import clips, config, health, jobs, maker, net, painter, pictures, render, server, services, util, voice  # noqa: E402
+from tubekarigar import clips, config, health, jobs, maker, net, painter, pictures, render, server, services, thumb, util, voice  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,7 @@ def no_internet(monkeypatch):
 
 @pytest.fixture
 def data(tmp_path, monkeypatch):
-    for m in (util, clips, config, health, jobs, maker, painter, pictures, render, server, voice):
+    for m in (util, clips, config, health, jobs, maker, painter, pictures, render, server, thumb, voice):
         if hasattr(m, "DATA"):
             monkeypatch.setattr(m, "DATA", tmp_path / "data")
     monkeypatch.setattr(voice, "MODELS", tmp_path / "models")

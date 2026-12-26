@@ -242,16 +242,19 @@ def fake_edge(fail: bool = False):
     return one
 
 
-if __name__ == "__main__":  # python tests/fakes.py [port]: the real dashboard, with only fake services behind it
+if __name__ == "__main__":  # python tests/fakes.py [port] [data folder]: the real dashboard, with only fake services behind it
     import os
     import tempfile
-    os.environ.setdefault("TUBEKARIGAR_DATA", tempfile.mkdtemp(prefix="tubekarigar-fake-"))
+    os.environ["TUBEKARIGAR_DATA"] = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("TUBEKARIGAR_DATA") or tempfile.mkdtemp(prefix="tubekarigar-fake-")
     from tubekarigar import services, voice
     from tubekarigar.server import create_app
     fake = Fake()
     fake.install(services.BASE)
     voice._edge_one = fake_edge(fail=os.environ.get("FAKE_NO_VOICE") == "1")
+    from fake_google import Google
+    Google().install(services.BASE)
     app = create_app()
     app.extensions["worker"].start()
+    app.extensions["publisher"].start()
     print("fake services at", fake.url, flush=True)
     app.run("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8766, threaded=True)

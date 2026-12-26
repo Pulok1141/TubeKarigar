@@ -158,7 +158,7 @@ The order (December 2026): reach the first real private upload soon, and postpon
 | **1** Foundation | Settings, setup page with a real test per key, self-check, subtitles, meters | done |
 | **2** Any topic, any language | AI script with fallback and review, own words, script shown before the video, 75 languages, Pixabay and Pexels photos | done; writing with a real key still to be tried |
 | **Website** | Videos made in the browser on phones and computers | done |
-| **3** YouTube | Connect, **private upload after approval**, title, description, subtitles, thumbnail, **login-expiry warning** with one-click reconnect, upload pack for manual upload, privacy policy page | next |
+| **3** YouTube | Connect, **private upload after approval**, title, description, subtitles, thumbnail, **login-expiry warning** with one-click reconnect, upload pack for manual upload, privacy policy page | built and tested with a stand-in for Google; the first real upload and the privacy page are open |
 | **4** Easy to install | **One-click Windows installer** (done), **backup and restore**, safe updates | started |
 | **5** Voice without one weak point | Gemini's voice, an offline English voice, **your own recording line by line**, voice comparison | pronunciation list and polish done |
 | **6** Your own touch | Own clips and photos, change one picture, script editor with versions, spelling check, your own angle, **picture match check**, video clips, licensed music, reuse ledger | |

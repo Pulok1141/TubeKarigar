@@ -15,7 +15,7 @@ Developer: **Mahmudul Hasan Pulok**
 
 ## What works today
 
-- **Any topic** in 8 kinds of video: explained, story, list, how-to, history, motivation, for children, comparison.
+- **Any topic** in 10 kinds of video: explained, story, list, how-to, history, motivation, for children, comparison, advert, and your own idea.
   A free AI writes the script from Wikipedia facts, then checks it a second time. This needs one free key.
 - **Your own words**: paste any text. This needs no key at all.
 - **Read and change the script** before the video is made.
@@ -24,14 +24,18 @@ Developer: **Mahmudul Hasan Pulok**
 - **A clearer, calmer voice**: pauses like a person's instead of a second of silence after every sentence, signs such as %, °C and $ spoken as words,
   and a box where you type how a name should sound.
 - **Free photos** from Wikimedia Commons and Openverse with no key, and from Pixabay with a free key. Every photo keeps a licence record, and the credits are written for you.
-- **Your own photos** on the website. They never leave your phone or computer.
+- **Five ways to fill the screen**: photos, moving clips, both, AI pictures, or a cartoon that the app draws and moves by itself, without a key.
+- **Upload to your YouTube channel** from the Windows app (from version 0.2.0), private until you say otherwise, with title, description, chapters, tags, subtitles and a thumbnail.
+  Nothing goes up before you approve it, and a broken connection never sends a video twice. Set it up once, for free, on the Setup page.
+- **Your own photos and videos** on the website. They never leave your phone or computer.
 - **Nine checks** on every video from the Windows app: size, length, black frames, silence, loudness, captions, letters, repeated pictures, licences.
 - **Stop and continue** at any time. Finished steps are kept.
 
 ## Not built yet
 
-- **Upload to YouTube**. Next step. For now, download the video, its subtitles and its credits, and upload them yourself.
-- **Your own recorded voice**, Telegram control, video clips and music from a free source.
+- **Telegram bot**: order, watch and approve videos from your phone. Next step.
+- **Upload from the website**. There you save the video and upload it yourself.
+- **Your own recorded voice**, and music from a free source.
 
 The full plan is in [SPEC.md](SPEC.md).
 

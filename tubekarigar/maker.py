@@ -5,9 +5,9 @@ import shutil
 import threading
 from pathlib import Path
 
-from . import cartoon, clips, painter, pictures, render, voice, writer
+from . import cartoon, clips, config, health, painter, pictures, render, voice, writer
 from .captions import plan_shots
-from .jobs import Job
+from .jobs import Job, list_jobs
 from .text import MOST_LETTERS, nfc, parse_script, split_sentences, tidy
 from .util import DATA, Problem, file_digest, log, read_json, write_json
 
@@ -66,6 +66,32 @@ def new_video(fmt: str, wanted: str, kind: str, options: dict) -> Job:
         first = split_sentences(options["text"].split("]\n")[-1].lstrip("# "))[0]
         options["title"] = first if len(first) <= 70 else first[:67].rstrip() + "…"
     return Job.create(options.get("title") or options["topic"], language, fmt, kind, {**options, "voice": wanted})
+
+
+def chosen(b: dict) -> tuple[str, str, str]:
+    fmt, wanted, mode = b.get("format", "short"), str(b.get("voice")), b.get("mode")
+    if fmt not in ("short", "long") or wanted not in voice.VOICES or mode not in ("topic", "words"):
+        raise Problem("Choose a shape and a voice first.")
+    return fmt, wanted, mode
+
+
+_ordering = threading.Lock()
+
+
+def order(worker, b: dict) -> Job:
+    """Start one video, asked for on the page or in the paired chat."""
+    fmt, wanted, mode = chosen(b)
+    language = voice.VOICES[wanted]["language"]
+    options = {**(topic_options(b, fmt) if mode == "topic" else words_options(b, language)), **look_options(b)}
+    if health.disk()["free"] < health.NONE * 1e9:
+        raise Problem("There is too little disk space to make a video. Free up some space, or press “Clean up” under Setup.")
+    with _ordering:  # two quick clicks, or two open tabs, still make one video
+        if any(s["status"] in ("queued", "running") for s in list_jobs()):
+            raise Problem("A video is already being made. Wait for it, or stop it first.")
+        job = new_video(fmt, wanted, mode, options)
+        worker.submit(job)
+    config.update_settings({"video_language": language, **({} if wanted.startswith("offline") else {"voices": {language: wanted}})})
+    return job
 
 
 def own_words(options: dict, language: str, check) -> dict:

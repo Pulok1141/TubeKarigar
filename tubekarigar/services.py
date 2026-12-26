@@ -22,6 +22,9 @@ BASE = {
     "pexels": "https://api.pexels.com",
     "telegram": "https://api.telegram.org",
     "google_oauth": "https://oauth2.googleapis.com",
+    "google_accounts": "https://accounts.google.com",
+    "youtube": "https://youtube.googleapis.com",
+    "youtube_upload": "https://www.googleapis.com",
     "openverse": "https://api.openverse.org",
     "commons": "https://commons.wikimedia.org",
     "wikipedia": "https://{language}.wikipedia.org",
@@ -159,7 +162,7 @@ def _youtube(k: dict) -> Result:
     if err in ("invalid_client", "unauthorized_client"):
         return "bad_key", "Google does not know this app file, or its secret was changed. Download the file again."
     if err in ("invalid_grant", "redirect_uri_mismatch"):
-        return "works", "Google knows this app. Your channel can be connected as soon as uploading is ready."
+        return "works", "Google knows this app. Now press “Connect my channel”."
     return "unknown", f"Google gave an unexpected answer ({r.status_code}). Try again."
 
 
@@ -192,7 +195,7 @@ class Service:
     group: str          # write | pictures | publish
     why: str
     link: str
-    steps: tuple[str, ...]
+    steps: tuple        # each one a text, or a text with the page it needs
     fields: tuple[Field, ...]
     test: Callable[[dict], Result]
     phase: int          # the phase that starts using it
@@ -206,8 +209,8 @@ GROUPS = [
      "text": "Add one, and you only need to type a topic. More keys mean a spare when one runs out."},
     {"id": "pictures", "title": "Finds photos and moving clips", "need": "optional",
      "text": "Works without a key. Pixabay adds many more photos and most of the moving clips, so it is worth the minute."},
-    {"id": "publish", "title": "Coming next", "need": "later",
-     "text": "Upload to YouTube and approval from your phone are still being built. You can add these now, but they do nothing yet."},
+    {"id": "publish", "title": "Uploads your videos", "need": "optional",
+     "text": "YouTube is free and set up once, in about ten minutes. No video is ever uploaded before you approve it."},
 ]
 
 SERVICES: dict[str, Service] = {s.id: s for s in [
@@ -248,20 +251,22 @@ SERVICES: dict[str, Service] = {s.id: s for s in [
             ("Pexels is not giving out new keys at the moment.",
              "If you made a key earlier, log in and copy it from your API page."),
             (Field("key", "API key"),), _pexels, 4, note="New keys are paused by Pexels."),
-    Service("youtube", "YouTube upload", "publish", "Will upload videos to your own channel after you approve.",
-            "https://console.cloud.google.com/apis/credentials",
-            ("Create a project in Google Cloud, then turn on “YouTube Data API v3”.",
-             "Under “OAuth consent screen”, choose External and add your own email address.",
-             "Under “Credentials”, create an OAuth client of type “Desktop app”.",
-             "Download its .json file and choose it here."),
+    Service("youtube", "YouTube upload", "publish", "Uploads to your own channel, after you approve. Private until you say otherwise.",
+            "https://console.cloud.google.com/projectcreate",
+            (("Create a project. Any name is fine, and no bank card is needed.", "https://console.cloud.google.com/projectcreate"),
+             ("Press “Enable” on the page of the YouTube Data API v3.", "https://console.cloud.google.com/apis/library/youtube.googleapis.com"),
+             ("Under “Audience”, choose “Personal” if Google offers it: then you sign in once. Otherwise choose “External” and add your own email address as a test user. Google then asks you to sign in again every 7 days.",
+              "https://console.cloud.google.com/auth/audience"),
+             ("Under “Clients”, create a client of the type “Desktop app” and download its .json file.", "https://console.cloud.google.com/auth/clients"),
+             "Choose that file here and press “Test and save”. Then press “Connect my channel”."),
             (Field("client_file", "The .json file from Google", kind="json_file"),), _youtube, 5,
             parse=parse_client_file),
     Service("telegram", "Telegram bot", "publish", "Will let you watch and approve videos from your phone.",
             "https://t.me/BotFather",
-            ("Open BotFather in Telegram and send /newbot.",
+            (("Open BotFather in Telegram and send /newbot.", "https://t.me/BotFather"),
              "Give the bot a name, then a username that ends in “bot”.",
-             "Copy the token it sends you."),
-            (Field("token", "Bot token"),), _telegram, 6),
+             "Copy the token it sends you, paste it here and press “Test and save”."),
+            (Field("token", "Bot token"),), _telegram, 6, note="Still being built. You can add the token now, but it does nothing yet."),
 ]}
 
 

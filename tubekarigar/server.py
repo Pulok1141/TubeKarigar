@@ -9,15 +9,15 @@ import time
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file, send_from_directory
 
-from . import APP_NAME, __author__, __version__, config, health, net, painter, voice, writer
+from . import APP_NAME, __author__, __version__, config, health, net, painter, thumb, voice, writer, youtube
 from .jobs import ID_RE, Job, Worker, clean_work_files, jobs_dir, list_jobs
 from .languages import ALSO, LANGUAGES
-from .maker import SHOWS, look_options, make, new_video, topic_options, words_options
+from .maker import SHOWS, chosen, look_options, make, order, topic_options
 from .services import GROUPS, SERVICES, clean_fields, run_test
 from .text import write_script
 from .util import ASSETS, DATA, Problem, log, read_json
 
-FILES = {"final.mp4": "video/mp4", "audio.mp3": "audio/mpeg", "poster.jpg": "image/jpeg", "captions.srt": "application/x-subrip", "credits.txt": "text/plain"}
+FILES = {"final.mp4": "video/mp4", "audio.mp3": "audio/mpeg", "poster.jpg": "image/jpeg", "thumbnail.jpg": "image/jpeg", "captions.srt": "application/x-subrip", "credits.txt": "text/plain"}
 
 
 def create_app(worker: Worker | None = None) -> Flask:
@@ -26,8 +26,9 @@ def create_app(worker: Worker | None = None) -> Flask:
     app.json.ensure_ascii = False
     worker = worker or Worker(make)
     app.extensions["worker"] = worker
+    publisher = app.extensions["publisher"] = youtube.Publisher()
     state = {"health": None}
-    health_lock, create_lock, writing = threading.Lock(), threading.Lock(), threading.Lock()
+    health_lock, writing = threading.Lock(), threading.Lock()
 
     # -- safety: only this computer, only this page
     @app.before_request
@@ -111,14 +112,15 @@ def create_app(worker: Worker | None = None) -> Flask:
 
     def summary(s: dict) -> dict:
         return {k: s.get(k) for k in ("id", "title", "language", "format", "kind", "created", "finished", "status", "error", "steps", "progress")} | {
-            "ready": (jobs_dir() / s["id"] / "final.mp4").exists() and s["status"] == "review"}
+            "ready": (jobs_dir() / s["id"] / "final.mp4").exists() and s["status"] == "review",
+            "upload": youtube.shown(jobs_dir() / s["id"])}
 
     @app.get("/api/state")
     def everything():
         c = config.load()
         groups = []
         for g in GROUPS:
-            items = [{"id": s.id, "name": s.name, "why": s.why, "link": s.link, "steps": s.steps, "phase": s.phase,
+            items = [{"id": s.id, "name": s.name, "why": s.why, "link": s.link, "steps": [[x, ""] if isinstance(x, str) else x for x in s.steps],
                       "recommended": s.recommended, "note": s.note, "saved": s.id in c["keys"], "test": c["tests"].get(s.id),
                       "fields": [{"name": f.name, "label": f.label, "secret": f.secret, "kind": f.kind} for f in s.fields]}
                      for s in SERVICES.values() if s.group == g["id"]]
@@ -127,7 +129,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         return jsonify(app=APP_NAME, version=__version__, author=__author__, settings=c["settings"], groups=groups, limits=limits,
                        jobs=[summary(s) for s in reversed(list_jobs())], current=worker.current,
                        writers=writer.ready(), painter=painter.ready(), clip_keys=bool(config.keys("pixabay") or config.keys("pexels")),
-                       offline={"ready": voice.offline_ready(), **voice.install_state})
+                       offline={"ready": voice.offline_ready(), **voice.install_state}, channel=(c.get("accounts") or {}).get("youtube"), sign_in=youtube.sign_in.state)
 
     @app.get("/api/choices")
     def choices():
@@ -171,6 +173,8 @@ def create_app(worker: Worker | None = None) -> Flask:
         result = run_test(s, fields)
         saved = result["state"] != "bad_key"  # a wrong key is never kept, and never replaces a working one
         if saved:
+            if sid == "youtube" and config.keys(sid).get("client_id") not in (None, fields["client_id"]):
+                youtube.forget()  # the channel was connected through the other file
             config.save_keys(sid, fields, result)
         return jsonify(saved=saved, **result)
 
@@ -188,6 +192,8 @@ def create_app(worker: Worker | None = None) -> Flask:
     def remove_key(sid):
         if sid not in SERVICES:
             abort(404)
+        if sid == "youtube":
+            youtube.forget()
         config.delete_keys(sid)
         return jsonify(ok=True)
 
@@ -200,25 +206,7 @@ def create_app(worker: Worker | None = None) -> Flask:
 
     @app.post("/api/videos")
     def create_video():
-        b = body()
-        fmt, wanted, mode = chosen(b)
-        options = {**(topic_options(b, fmt) if mode == "topic" else words_options(b, voice.VOICES[wanted]["language"])), **look_options(b)}
-        if health.disk()["free"] < health.NONE * 1e9:
-            raise Problem("There is too little disk space to make a video. Free up some space, or press “Clean up” under Setup.")
-        with create_lock:  # two quick clicks, or two open tabs, still make one video
-            if any(s["status"] in ("queued", "running") for s in list_jobs()):
-                raise Problem("A video is already being made. Wait for it, or stop it first.")
-            job = new_video(fmt, wanted, mode, options)
-            worker.submit(job)
-        language = voice.VOICES[wanted]["language"]
-        config.update_settings({"video_language": language, **({} if wanted.startswith("offline") else {"voices": {language: wanted}})})
-        return jsonify(id=job.id)
-
-    def chosen(b: dict) -> tuple[str, str, str]:
-        fmt, wanted, mode = b.get("format", "short"), str(b.get("voice")), b.get("mode")
-        if fmt not in ("short", "long") or wanted not in voice.VOICES or mode not in ("topic", "words"):
-            raise Problem("Choose a shape and a voice first.")
-        return fmt, wanted, mode
+        return jsonify(id=order(worker, body()).id)
 
     @app.post("/api/script")
     def script():
@@ -245,6 +233,8 @@ def create_app(worker: Worker | None = None) -> Flask:
         job = job_or_404(jid)
         if worker.busy(jid):
             raise Problem("This video is already being made.")
+        if publisher.busy(jid) or youtube.state(job.dir).get("video"):
+            raise Problem("This video is on YouTube already. To change it, press “Change the words” and make a new one.")
         if body().get("again") == "pictures" and job.state["status"] == "review":  # look again for shots that got a drawn background
             job.forget("pictures")
             for name in ("Pixabay", "Pexels", "Wikimedia Commons", "Openverse"):
@@ -266,6 +256,59 @@ def create_app(worker: Worker | None = None) -> Flask:
         if sys.platform == "win32":
             subprocess.Popen(["explorer", str(job.dir)])
         return jsonify(ok=True)
+
+    # -- YouTube
+    @app.post("/api/youtube/connect")
+    def connect():
+        return jsonify(url=youtube.sign_in.start())
+
+    @app.delete("/api/youtube")
+    def disconnect():
+        if publisher.current:
+            raise Problem("A video is being uploaded. Wait for it, or stop it first.")
+        youtube.forget()
+        youtube.sign_in.state = {"status": "idle", "error": "", "url": ""}
+        return jsonify(ok=True)
+
+    def finished_or_problem(jid: str) -> Job:
+        job = job_or_404(jid)
+        if job.state["status"] != "review" or not (job.dir / "final.mp4").exists():
+            raise Problem("This video is not finished yet.")
+        return job
+
+    @app.get("/api/jobs/<jid>/upload")
+    def upload_form(jid):
+        job = finished_or_problem(jid)
+        first, saved = youtube.suggested(job), youtube.state(job.dir).get("details") or {}
+        thumb.ready(job)
+        return jsonify(answers={**first, **saved, **({"cut": False} if saved else {})}, categories=list(youtube.CATEGORIES.items()), privacy=list(youtube.PRIVACY.items()), styles=list(thumb.STYLES.items()),
+                       thumbnail=read_json(job.dir / "thumbnail.json"), shots=len((read_json(job.dir / "pictures.json") or {}).get("shots") or []))
+
+    @app.post("/api/jobs/<jid>/upload")
+    def upload(jid):
+        publisher.approve(finished_or_problem(jid), body())
+        return jsonify(ok=True)
+
+    @app.post("/api/jobs/<jid>/upload/<what>")
+    def upload_more(jid, what):
+        job = finished_or_problem(jid)
+        if what == "continue":
+            publisher.carry_on(job)
+        elif what == "stop":
+            publisher.cancel(jid)
+        elif what in ("look", "privacy"):
+            if not youtube.state(job.dir).get("video"):
+                raise Problem("This video is not on YouTube yet.")
+            youtube.look(job.dir) if what == "look" else youtube.set_privacy(job.dir, body().get("privacy"))
+        else:
+            abort(404)
+        return jsonify(upload=youtube.shown(job.dir))
+
+    @app.post("/api/jobs/<jid>/thumbnail")
+    def thumbnail(jid):
+        job, b = finished_or_problem(jid), body()
+        thumb.make(job, str(b.get("text") or ""), b.get("shot"), b.get("style") or "bold")
+        return jsonify(thumbnail=read_json(job.dir / "thumbnail.json"))
 
     @app.post("/api/voices/offline")
     def offline():

@@ -141,3 +141,20 @@ def note_limit(service: str, limit: int, left: int, per: str = "day") -> None:
 
 def limits() -> dict:
     return load().get("limits") or {}
+
+
+# ---------------------------------------------------------------- connected accounts: only what may be shown, the secret part is under “keys”
+
+def account(name: str) -> dict | None:
+    return (load().get("accounts") or {}).get(name)
+
+
+def save_account(name: str, info: dict | None) -> None:
+    with _lock:
+        c = load()
+        accounts = c.setdefault("accounts", {})
+        if info is None:
+            accounts.pop(name, None)
+        else:
+            accounts[name] = info
+        _save(c)

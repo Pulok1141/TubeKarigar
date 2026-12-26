@@ -90,7 +90,7 @@ const entrance = (key) => { const isNew = shown !== key; shown = key; return isN
 
 /* ------------------------------------------------------------------ studio */
 
-const STEPS = [["script", "Script"], ["voice", "Voice"], ["pictures", "Pictures"], ["render", "Video"], ["approve", "Your approval"]];
+const STEPS = [["script", "Script"], ["voice", "Voice"], ["pictures", "Pictures"], ["render", "Video"]];
 const DOING = { script: "Preparing the script", voice: "Recording the voice", pictures: "Finding pictures", render: "Making the video" };
 
 /** What is typed in the form. It is kept in this browser, so a closed tab never loses a script. */
@@ -111,13 +111,15 @@ function studio() {
   if (!job) {
     settle();
     draw($("#now"), "now", ["new", F.mode, F.language, F.format, F.show, S.state.writers.length > 0, S.state.painter, S.state.clip_keys, S.state.offline.ready, S.fresh], newVideo);
-  } else if (job.ready) draw($("#now"), "now", ["done", job.id, job.finished, job.checks, job.shots.length], () => finished(job));
-  else {
+  } else if (job.ready) {
+    draw($("#now"), "now", ["done", job.id, job.finished, job.checks, job.shots.length], () => finished(job));
+    patchPublish(job);
+  } else {
     draw($("#now"), "now", ["work", job.id, job.title], () => working(job));
     update(job);
   }
   $("#videos").hidden = !S.state.jobs.length;
-  draw($("#videos"), "videos", [S.state.jobs.map((j) => [j.id, j.status, j.ready, j.title]), job && job.id], videoList);
+  draw($("#videos"), "videos", [S.state.jobs.map((j) => [j.id, j.status, j.ready, j.title, j.upload && [j.upload.status, j.upload.video]]), job && job.id], videoList);
 }
 
 /** Sensible first choices: the language of this browser, the voice used last time. */
@@ -415,11 +417,11 @@ function finished(job) {
         !job.ai && job.trouble["AI pictures"] ? el("div", { class: "message" }, el("h3", {}, "No AI pictures this time"), el("p", {}, `${job.trouble["AI pictures"]} Photos were used instead.`)) : null,
         job.claims.length ? el("div", { class: "next" }, el("h3", {}, "Facts to check yourself"),
           el("ul", { lang: job.language, dir: "auto" }, job.claims.map((c) => el("li", {}, c)))) : null,
-        el("p", { class: "next soft" }, "Nothing has been uploaded. YouTube upload is still being built, and it will always wait for your approval."),
         el("div", { class: "actions" }, el("button", { type: "button", onclick: () => { set({ topic: "", title: "", text: "", pictures: "", claims: [], sources: [] }); S.fresh = Date.now(); openJob(null); } }, "Make another"),
           job.text ? el("button", { type: "button", onclick: () => reuse(job) }, "Change the words") : null)),
       el("div", { class: `phone ${job.format === "long" ? "flat" : ""}` }, video)),
     el("div", {}, strip, el("div", { class: "reel-note" }, where)),
+    el("section", { class: "publish", id: "publish", "aria-label": "Put it on YouTube" }),
     el("div", { class: "pair" },
       el("div", {}, el("h2", {}, "Final check"), el("ul", { class: "lines" }, (job.checks || []).map((c) =>
         el("li", {}, el("i", { class: `mark ${c.ok ? "" : "bad"}`, role: "img", "aria-label": c.ok ? "Passed" : "Needs a look" }), el("span", {}, c.name), el("span", { class: "num" }, c.text))))),
@@ -435,7 +437,7 @@ function videoList() {
     type: "button", class: `tile ${j.format}`, "aria-current": S.job && S.job.id === j.id ? "true" : null, onclick: () => openJob(j.id) },
   el("span", { class: "shot" }, j.ready ? el("img", { src: `/media/${j.id}/poster.jpg`, alt: "", loading: "lazy" }) : null),
   el("span", { lang: j.language, dir: "auto" }, j.title),
-  el("small", {}, `${STATUS[j.status] || j.status}, ${new Date(j.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`))))];
+  el("small", {}, `${uploading(j) ? "Being uploaded" : j.upload && j.upload.video ? "On YouTube" : STATUS[j.status] || j.status}, ${new Date(j.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`))))];
 }
 
 async function openJob(id) {
@@ -467,10 +469,11 @@ function setup() {
   }
   const works = (id) => S.state.groups.some((g) => g.services.some((s) => s.id === id && s.saved && s.test && s.test.state !== "bad_key"));
   const writer = ["gemini", "groq", "openrouter", "cloudflare"].some(works);
-  draw($("#can"), "can", [writer], () => [
+  const channel = S.state.channel;
+  draw($("#can"), "can", [writer, channel], () => [
     [true, "Videos from your own words: ready now, no keys needed"],
     [writer, writer ? "Videos about any topic: ready" : "Videos about any topic: add one writing key. Gemini is the best first one"],
-    [false, "YouTube uploads from here: still being built. For now, save the video and upload it yourself"],
+    [Boolean(channel && !channel.again), channel ? (channel.again ? "YouTube: Google asks you to connect again" : `YouTube: uploads to ${channel.name} after you approve`) : "YouTube: connect your channel, or save the video and upload it by hand"],
   ].map(([ok, t]) => el("li", {}, el("i", { class: `mark ${ok ? "" : "todo"}`, "aria-hidden": "true" }), el("span", {}, t))));
   for (const s of S.state.groups.flatMap((g) => g.services)) patchService(s);
   const o = S.state.offline;
@@ -520,17 +523,22 @@ function service(s) {
     ? el("div", {}, el("span", { class: "label" }, f.label), el("label", { class: "button file" }, el("span", {}, "Choose the file"),
       el("input", { type: "file", name: f.name, accept: ".json,application/json", "aria-label": f.label,
         onchange: (e) => { e.target.previousSibling.textContent = e.target.files[0] ? e.target.files[0].name : "Choose the file"; } })))
-    : el("label", {}, el("span", {}, f.label), el("input", { type: f.secret ? "password" : "text", name: f.name, autocomplete: "off", spellcheck: false, required: true })))),
+    : el("div", {}, el("label", {}, el("span", {}, f.label)), el("div", { class: "pasting" }, el("input", { type: f.secret ? "password" : "text", name: f.name, "aria-label": f.label, autocomplete: "off", spellcheck: false, required: true }),
+      el("button", { type: "button", "aria-label": `Paste the ${f.label}`, onclick: async (e) => {  // one press: paste, and test when nothing is missing
+        try { form.elements[f.name].value = (await navigator.clipboard.readText()).trim(); }
+        catch { form.elements[f.name].focus(); say({ state: "unknown", message: "This browser did not allow pasting by button. Click the field and press Ctrl and V." }); return; }
+        if (form.checkValidity()) form.requestSubmit(); else (s.fields.map((x) => form.elements[x.name]).find((x) => !x.value) || e.target).focus();
+      } }, "Paste"))))),
   el("div", { class: "actions" }, save));
-  const open = el("a", { class: "button", href: s.link, target: "_blank", rel: "noreferrer" }, `Open ${s.name.split(" ").pop() === "upload" ? "Google Cloud" : s.name.replace(" Workers AI", "").replace("Google ", "").replace(" bot", "")}`);
+  const open = s.steps.some((x) => x[1]) ? null : el("a", { class: "button go", href: s.link, target: "_blank", rel: "noreferrer" }, s.note ? `Open ${s.name}` : `Get my free ${s.name.replace(" Workers AI", "")} key`);
   const again = el("button", { type: "button", onclick: () => act(again, async () => { say(await api(`/api/keys/${s.id}/test`, {})); await refresh(); }, "Testing…") }, "Test again");
   const remove = el("button", { type: "button", class: "quiet", onclick: () => act(remove, async () => {
     await api(`/api/keys/${s.id}`, {}, "DELETE"); say({}); await refresh(); toast(`${s.name} was removed from this laptop.`);
   }) }, "Remove");
   return el("details", { class: "service", "data-service": s.id, name: "service" },
     el("summary", {}, el("h3", {}, s.name), el("p", {}, s.why), el("span", { class: "chip" })),
-    el("div", { class: "how" }, s.note ? el("p", { class: "answer unknown" }, s.note) : null, el("ol", {}, s.steps.map((x) => el("li", {}, x))), el("div", {}, open), form, answer,
-      el("div", { class: "actions saved" }, again, remove)));
+    el("div", { class: "how" }, s.note ? el("p", { class: "answer unknown" }, s.note) : null, el("ol", {}, s.steps.map(([text, link]) => el("li", {}, text, link ? [" ", el("a", { href: link, target: "_blank", rel: "noreferrer" }, "Open that page")] : null))), open ? el("div", {}, open) : null, form, answer,
+      el("div", { class: "actions saved" }, again, remove), el("div", { class: "linked", id: `linked-${s.id}`, hidden: true })));
 }
 
 function patchService(s) {
@@ -542,6 +550,7 @@ function patchService(s) {
   chip.textContent = st ? CHIP[st] : lead ? "Add this first" : s.recommended ? "Recommended" : "Not added";
   $(".saved", d).hidden = !s.saved;
   const a = $(".answer:not(.unknown)", d) || $("[role=status]", d);
+  if (s.id === "youtube") patchChannel(s.saved);
   if (s.saved && s.test && !a.textContent) { a.className = `answer ${st}`; a.textContent = s.test.message; }
 }
 
@@ -618,7 +627,7 @@ async function loop() {
   let wait = 4000;
   try {
     if (!document.hidden) await refresh();
-    if (S.state && (S.state.jobs.some(active) || S.state.offline.status === "running")) wait = 900;
+    if (S.state && (S.state.jobs.some((j) => active(j) || uploading(j)) || S.state.offline.status === "running" || S.state.sign_in.status === "waiting")) wait = 900;
   } catch (e) {
     if (!e.shown) { $("#lost").hidden = false; wait = 2000; } else console.error(e);
   }

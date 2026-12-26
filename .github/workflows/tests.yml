@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["tests/test_text.py tests/test_voice.py tests/test_captions.py tests/test_site.py tests/test_writer.py", "tests/test_app.py", "tests/test_video.py", "tests/test_clips.py tests/test_cartoon.py"]
+        part: ["tests/test_text.py tests/test_voice.py tests/test_captions.py tests/test_site.py tests/test_writer.py", "tests/test_app.py", "tests/test_video.py", "tests/test_clips.py tests/test_cartoon.py", "tests/test_youtube.py"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

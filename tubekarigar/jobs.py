@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .util import DATA, Problem, digest, keep_awake, log, read_json, redact, write_json
 
-STEPS = ("script", "voice", "pictures", "render", "approve", "upload")
+STEPS = ("script", "voice", "pictures", "render")
 ID_RE = re.compile(r"\d{8}-\d{6}-[a-z0-9]{4}")
 
 
@@ -116,6 +116,7 @@ class Worker:
         self._live: dict[str, Job] = {}
         self._lock = threading.RLock()
         self._stop = False
+        self.finished = []  # called with the job after each video, good or bad
         self._thread = threading.Thread(target=self._loop, name="video-worker", daemon=True)
 
     def start(self) -> None:
@@ -183,6 +184,12 @@ class Worker:
                     self.current = None
                     self._cancel.discard(jid)
                     self._live.pop(jid, None)
+            if job.state["status"] in ("review", "failed"):
+                for tell in self.finished:
+                    try:
+                        tell(job)
+                    except Exception:
+                        log.exception("a message about a video could not be sent")
 
 
 def list_jobs() -> list[dict]:

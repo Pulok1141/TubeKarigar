@@ -1,5 +1,14 @@
 # Changes
 
+## Next
+
+- Upload to your own YouTube channel, after you approve: private by default, at a time you choose, or public. With subtitles, thumbnail, tags, chapters and the credits.
+- An upload goes on after a broken connection or a restart, and never sends the same video twice.
+- Thumbnails with big words in every language, in three styles, on any picture of the video.
+- Five choices for the screen: photos, moving clips, both, AI pictures, and cartoons that the app draws and moves by itself.
+- A box for your own idea, the kinds “Advert” and “My own idea”, and a search field for languages and voices.
+- Keys can be pasted and tested with one press.
+
 ## 0.1.1
 
 - Inuktitut speaks now. The voice library refused the short names of its four voices.

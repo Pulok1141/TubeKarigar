@@ -52,7 +52,20 @@ Never paste a key anywhere except on the Setup page.
 - **Save video**, **Save subtitles** and **Save credits** put the files on your PC. Paste the credits into your YouTube description.
 - **Change the words** puts the text back into the form. **Look for photos again** searches once more.
 
-Upload to YouTube from inside the app is the next thing being built.
+### Upload to YouTube
+
+Once, and free, in about ten minutes: open **Setup → YouTube upload** and follow its five steps. Each step has a link to the right page at Google. At the end, press **Connect my channel** and allow YouTube on Google's own page.
+
+- If Google offers **Personal** under “Audience”, choose it. With **External** you must add your own email as a test user, and Google asks you to sign in again every 7 days. The app tells you when.
+- If Google says that it has not checked this app: the app is your own project. Press **Continue**, or **Advanced** and then **Go to…**.
+
+After that, under every finished video:
+
+1. Look at the title, the description with the credits, the tags and the thumbnail. Change what you like.
+2. Say whether the video is made for children. YouTube asks this for every video, and only you can answer it.
+3. Press **Approve and upload**. The video is **private**, unless you choose something else or a time for publishing.
+
+If the internet breaks off or you close the app, the upload goes on where it stopped. The same video is never sent twice. Later you can press **Make it public** in the same place.
 
 ## 5. If something goes wrong
 
