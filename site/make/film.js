@@ -1,6 +1,6 @@
 // Turns scenes into an MP4 inside the browser: voice, photos, captions, sound. Nothing is uploaded except the words for the voice.
 import { R, LANG, VOICES, splitWords, joiner, align, aloud, share, restAfter, planShots, chunks, srt } from "./text.js";
-import { choose, credits, wait } from "./pictures.js";
+import { choose, credits, takesOwn, wait } from "./pictures.js";
 import * as clips from "./clips.js";
 import * as paint from "./paint.js";
 import * as cartoon from "./cartoon.js";
@@ -352,7 +352,7 @@ async function encoder(format) {
   throw new Error("This browser cannot make videos. Open this page in a newer Chrome, Edge, Samsung Internet or Safari.");
 }
 
-let letGo = null;
+const mine = new Set(); // films of this page that somebody may still want to save
 const alone = (name, work) => (navigator.locks ? navigator.locks.request(name, { ifAvailable: true }, work) : work(true));
 
 async function place() { // long films are written to the browser's own disk space, so they never fill the memory
@@ -360,13 +360,18 @@ async function place() { // long films are written to the browser's own disk spa
   try {
     const dir = await navigator.storage.getDirectory();
     const old = [];
-    for await (const name of dir.keys()) if (name.startsWith("film-")) old.push(name);
-    if (letGo) { letGo(); await wait(60); }
+    for await (const name of dir.keys()) if (name.startsWith("film-") && !mine.has(name)) old.push(name);
     for (const name of old) await alone(name, (free) => free && dir.removeEntry(name).catch(() => {})); // not a film that another tab still shows
     const name = `film-${Date.now()}.mp4`;
-    alone(name, () => new Promise((ok) => { letGo = ok; }));
-    const handle = await dir.getFileHandle(name, { create: true });
-    return { handle, writable: await handle.createWritable() };
+    let free;
+    const held = new Promise((ok) => { free = ok; });
+    mine.add(name);
+    alone(name, () => held);
+    const letGo = () => { mine.delete(name); free(); }; // the next film clears the file away
+    try {
+      const handle = await dir.getFileHandle(name, { create: true });
+      return { handle, writable: await handle.createWritable(), letGo };
+    } catch (e) { letGo(); throw e; }
   } catch { return null; }
 }
 
@@ -377,10 +382,11 @@ export async function makeFilm({ scenes, language, voice, format, own = [], name
   await fonts();
   const track = await record(scenes, language, voice, format, names, tell, signal);
   const shots = planShots(track.scenes, track.duration, format);
-  const tall = format === "short", all = [...shots.keys()].filter((n) => n >= own.length), told = (what) => (n, of) => tell("pictures", n, of, what);
+  const tall = format === "short", all = [...shots.keys()].filter((n) => !takesOwn(n, scenes[shots[n].scene], own)), told = (what) => (n, of) => tell("pictures", n, of, what);
   let ready = new Map(), note = "";
-  if (show === "clips" || show === "mixed") ready = await clips.find(m, scenes, shots, all, show === "mixed", tall, told("clip"), signal);
-  else if (show === "ai") ({ found: ready, trouble: note } = await paint.find(scenes, shots, { title, look, wishes, key }, tall, told("AI picture"), signal));
+  if (!all.length && show !== "cartoon") ready = new Map(); // the visitor's own files fill the whole film
+  else if (show === "clips" || show === "mixed") ready = await clips.find(m, scenes, shots, all, show === "mixed", tall, told("clip"), signal);
+  else if (show === "ai") ({ found: ready, trouble: note } = await paint.find(scenes, shots, all, { title, look, wishes, key }, tall, told("AI picture"), signal));
   else if (show === "cartoon") {
     await cartoon.open(language);
     ready = new Map(cartoon.plan(scenes, track.scenes, shots, language, title, format).map((c, n) => [n, { cartoon: c, record: { id: `cartoon:${n}`, cartoon: true } }]));
@@ -434,11 +440,11 @@ export async function makeFilm({ scenes, language, voice, format, own = [], name
     video.close(); audio.close();
     await output.finalize();
     finished = true;
-  } finally { await scene?.run?.return(); if (!finished) await output.cancel().catch(() => {}); }
+  } finally { await scene?.run?.return(); if (!finished) { await output.cancel().catch(() => {}); disk?.letGo(); } }
   const blob = disk ? await disk.handle.getFile() : new Blob([target.buffer], { type: "video/mp4" });
-  if (blob.size < 20000) throw new Error("The video came out empty. Please try again.");
+  if (blob.size < 20000) { disk?.letGo(); throw new Error("The video came out empty. Please try again."); }
   tell("film", track.frames, track.frames);
-  return { blob, duration: track.duration, width: enc.width, height: enc.height, codec: enc.codec, srt: srt(track.scenes, track.duration, language), credits: credits(photos, sources), trouble: note || trouble, clips: photos.filter((p) => p.clip).length, ai: photos.filter((p) => p.record?.ai).length, voice: track.voice,
+  return { blob, letGo: disk?.letGo || (() => {}), duration: track.duration, width: enc.width, height: enc.height, codec: enc.codec, srt: srt(track.scenes, track.duration, language), credits: credits(photos, sources), trouble: note || trouble, clips: photos.filter((p) => p.clip).length, ai: photos.filter((p) => p.record?.ai).length, voice: track.voice,
     cartoon: photos.filter((p) => p.cartoon).length, drawn: photos.filter((p) => p.record?.drawn !== undefined).length, shots: shots.length, frames: track.frames };
 }
 

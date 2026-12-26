@@ -250,7 +250,7 @@ def _whole_file(rec: dict, out: Path) -> None:
     with r, open(out, "wb") as f:
         if not r.headers.get("content-type", "").startswith(("video/", "application/ogg", "application/octet-stream", "binary/")):
             raise Problem("That address is not a clip.")
-        for part in r.iter_content(1 << 18):
+        for part in net.parts(r, 1 << 18):
             f.write(part)
             n += len(part)
             if n > MAX_BYTES or time.monotonic() - started > 150:

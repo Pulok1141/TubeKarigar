@@ -158,7 +158,7 @@ function form(focus) {
     F.show !== "cartoon" ? null : el("p", { class: "hint" }, "Drawn and moved right here, without a key. Each drawing pops in when its word is spoken."),
     rename,
     topic ? hand : null,
-    topic && !key() ? null : el("div", { class: "row" }, go),
+    topic && !key() ? null : el("div", { class: "row" }, go, topic ? null : backButton()),
     topic ? chat : null), keptRow());
   count();
   preview();
@@ -216,7 +216,7 @@ async function pasteKey() {
 
 const wanted = () => (R.lengths[F.format].includes(F[F.format]) ? F[F.format] : R.lengths[F.format][0]);
 function written(s) {
-  set({ mode: "words", title: s.title, text: writeScript(s.scenes), claims: s.claims, sources: s.sources, pictures: "" });
+  set({ mode: "words", title: s.title, text: writeScript(s.scenes), claims: s.claims, sources: s.sources, pictures: "", first: null });
   form("#words");
   say("The script is ready. Change anything you like, then make the video.");
 }
@@ -301,12 +301,15 @@ async function hints(scenes, title, language, signal) {
 
 // ---------------------------------------------------------------- the finished video
 
-const drop = () => { for (const k of kept) URL.revokeObjectURL(k.url); kept = []; };
 const fileName = (t) => (tidy(t).replace(/[\\/:*?"<>|#%{}]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "video");
 
 /** Finished films that nobody has saved yet stay here while the next version is made. */
-let kept = [], saved = false, first = null;
-const keptRow = () => (kept.length ? el("div", { class: "card kept" }, el("p", {}, "Still here, but not saved yet:"), kept.map((k) => el("a", { class: "button", href: k.url, download: `${k.name}.mp4`, lang: k.language, onclick: (e) => { kept = kept.filter((x) => x !== k); e.target.textContent = `Saved: ${k.title}`; } }, `Save “${k.title}”, ${k.tall ? "tall" : "wide"}`))) : "");
+let kept = [], saved = false;
+const keptRow = () => (kept.length ? el("div", { class: "card kept" }, el("p", {}, "Still here, but not saved yet:"), el("button", { type: "button", class: "link", onclick: (e) => { for (const k of kept) k.letGo(); kept = []; e.target.closest(".kept").remove(); } }, kept.length > 1 ? "I do not need them" : "I do not need it"), kept.map((k) => el("a", { class: "button", href: k.url, download: `${k.name}.mp4`, lang: k.language, onclick: (e) => { kept = kept.filter((x) => x !== k); e.target.textContent = `Saved: ${k.title}`; } }, `Save “${k.title}”, ${k.tall ? "tall" : "wide"}`))) : "");
+
+/** A translation takes the place of your words in the form. This brings them back, and keeps the translation for the way back. */
+const nowInForm = () => ({ title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, language: F.language, voice: F.voice });
+const backButton = (leave) => (LANG[F.first?.language] && F.first.language !== F.language ? el("button", { type: "button", onclick: () => { leave?.(); set({ ...F.first, first: nowInForm() }); form("#words"); } }, `Back to the words in ${LANG[F.first.language].name}`) : null);
 
 /** The same words and pictures in the other shape, or in another language. */
 function again(f, keep) {
@@ -314,8 +317,7 @@ function again(f, keep) {
   const go = (button, changes) => { keep(); set(changes); return start(button); };
   const speak = (d, language, button) => {
     if (d.scenes.reduce((a, s) => a + s.say.length + 1, 0) > MOST) throw new Error(`In ${LANG[language].name} it is longer than this device can make. Use the Windows app, or make two videos.`);
-    first ??= { title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, language: F.language, voice: F.voice };
-    return go(button, { title: d.title, text: writeScript(d.scenes), pictures: "", claims: d.claims, language, voice: "" });
+    return go(button, { first: F.first?.original ? F.first : { ...nowInForm(), original: true }, title: d.title, text: writeScript(d.scenes), pictures: "", claims: d.claims, language, voice: "" });
   };
   const value = [F.elsewhere, ...homes, "en", "es", "hi"].find((l) => LANG[l] && l !== F.language), here = el("button", { type: "button" });
   return onceMore({ tall: f.height > f.width, seconds: f.duration, value, can: Boolean(key()), languages: languageEntries(TONGUES, VOICES).filter((l) => l.value !== F.language),
@@ -328,6 +330,7 @@ function again(f, keep) {
 function ready(f) {
   document.body.dataset.ready = ""; delete document.body.dataset.busy;
   const name = fileName(f.title), file = new File([f.blob], `${name}.mp4`, { type: "video/mp4" }), url = URL.createObjectURL(file), about = `${f.title}\n\n${f.credits}`.trim();
+  const letGo = () => { URL.revokeObjectURL(url); f.letGo(); }, leave = () => { if (saved) setTimeout(letGo, 6e5) /* the browser may still be asking where to save it */; else kept.push({ url, letGo, name, title: f.title, language: F.language, tall: f.height > f.width }); };
   const text = el("textarea", { class: "small", readOnly: true, value: about, "aria-label": "Description with credits", lang: F.language, dir: "auto" });
   const share = navigator.canShare?.({ files: [file] }) ? el("button", { type: "button", onclick: async () => { try { await navigator.share({ files: [file], title: f.title }); } catch (e) { if (e.name !== "AbortError") problem(share.parentElement, "Sharing did not work here. Save the video instead."); } } }, "Share or upload") : null;
   const copy = el("button", { type: "button", onclick: async () => { try { await navigator.clipboard.writeText(about); copy.textContent = "Copied"; } catch { text.select(); } setTimeout(() => { copy.textContent = "Copy the description"; }, 1800); } }, "Copy the description");
@@ -343,10 +346,10 @@ function ready(f) {
     F.claims.length ? el("div", { class: "note" }, el("b", {}, "Check these facts before you publish"), el("ul", { lang: F.language, dir: "auto" }, F.claims.map((c) => el("li", {}, c)))) : null,
     el("label", {}, el("span", {}, "Description for YouTube, with the credits"), text),
     el("div", { class: "row" }, copy, el("a", { class: "button", href: URL.createObjectURL(new Blob([f.srt], { type: "application/x-subrip" })), download: `${name}.srt` }, "Save the subtitles")),
-    again(f, () => { if (saved) URL.revokeObjectURL(url); else kept.push({ url, name, title: f.title, language: F.language, tall: f.height > f.width }); }),
-    el("div", { class: "row" }, el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); form("#words"); } }, "Change the words"),
-      first && first.language !== F.language ? el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); set(first); first = null; form("#words"); } }, `Back to the words in ${LANG[first.language].name}`) : null,
-      el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); drop(); first = null; own = []; set({ title: "", text: "", topic: "", pictures: "", claims: [], sources: [] }); form(); } }, "Make another"))), keptRow());
+    again(f, leave),
+    el("div", { class: "row" }, el("button", { type: "button", onclick: () => { leave(); form("#words"); } }, "Change the words"),
+      backButton(leave),
+      el("button", { type: "button", onclick: () => { leave(); own = []; set({ first: null, title: "", text: "", topic: "", pictures: "", claims: [], sources: [] }); form(); } }, "Make another"))), keptRow());
   saved = false;
   head.focus({ preventScroll: true });
   scrollTo({ top: 0 });

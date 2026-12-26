@@ -6,5 +6,6 @@ const { about, nasaView } = await import(new URL("../site/make/clips.js", import
 const { spread, simply } = await import(new URL("../site/make/paint.js", import.meta.url));
 let raw = "";
 for await (const c of process.stdin) raw += c;
-const { titles, spreads, scenes, nasa } = JSON.parse(raw);
-process.stdout.write(JSON.stringify({ about: titles.map(([t, q]) => about(t, q)), nasa: nasa.map(([d, q]) => nasaView(d, q)), spread: spreads.map(([a, b]) => spread(a, b)), simply: scenes.map(([s, about]) => simply(s, about)) }));
+const { takesOwn } = await import(new URL("../site/make/pictures.js", import.meta.url));
+const { titles, spreads, scenes, nasa, mine } = JSON.parse(raw);
+process.stdout.write(JSON.stringify({ mine: mine.map(([n, own, search]) => takesOwn(n, { search }, Array(own).fill({}))), about: titles.map(([t, q]) => about(t, q)), nasa: nasa.map(([d, q]) => nasaView(d, q)), spread: spreads.map(([a, b]) => spread(a, b)), simply: scenes.map(([s, about]) => simply(s, about)) }));

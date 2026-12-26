@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import requests
 
 import fakes
 from test_video import WORDS, quick  # noqa: F401
@@ -98,9 +99,11 @@ def test_the_website_uses_the_same_rules_for_clips():
     spreads = [[5, 8], [40, 8], [9, 8], [8, 8]]
     scenes = [[{"say": "It walked home. Nobody saw it!", "search": [], "spare": ["Robot"]}, "A red robot"], [{"say": "x", "search": ["red robot", "a red robot at night"], "spare": []}, "A red robot"],
               [{"say": "একটি রোবট হাঁটে।", "search": [], "spare": ["Robot"]}, ""], [{"say": "Hi there.", "search": [], "spare": []}, "Hi there"]]
-    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_clips.mjs")], input=json.dumps({"titles": [[t, q] for q, t, _ in ABOUT], "spreads": spreads, "scenes": scenes, "nasa": [[d, q] for d, q, _ in NASA]}).encode(), capture_output=True, check=True, timeout=60).stdout)
+    mine = [[0, 2, ["river"]], [1, 2, ["river"]], [2, 2, ["river"]], [2, 2, []], [0, 0, []]]  # shot, own files, picture words of the scene
+    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_clips.mjs")], input=json.dumps({"mine": mine, "titles": [[t, q] for q, t, _ in ABOUT], "spreads": spreads, "scenes": scenes, "nasa": [[d, q] for d, q, _ in NASA]}).encode(), capture_output=True, check=True, timeout=60).stdout)
     assert out["about"] == [fits for _, _, fits in ABOUT]
     assert out["nasa"] == [fits for _, _, fits in NASA] == [clips.nasa_view(d, q) for d, q, _ in NASA]
+    assert out["mine"] == [True, True, False, True, False]
     assert out["spread"] == [painter.spread(*s) for s in spreads]
     assert out["simply"] == [painter._simply(s, about, "") for s, about in scenes]
     assert out["simply"][0] == ["A red robot: It walked home.", "A red robot: Nobody saw it!"] and out["simply"][2] == ["Robot"] and out["simply"][3] == ["Hi there."]
@@ -176,6 +179,36 @@ def test_when_the_free_pictures_are_used_up_the_film_goes_on(fake, quick, monkey
     job, pics = film("ai")
     assert pics["ai"] == 0 and pics["trouble"]["AI pictures"] and job.state["status"] != "failed"
     assert all(c["ok"] for c in util.read_json(job.dir / "checks.json"))
+
+
+def test_a_connection_that_breaks_costs_one_picture_and_not_the_film(fake, monkeypatch, tmp_path):
+    config.save_keys("cloudflare", {"account_id": fakes.GOOD["account"], "token": fakes.GOOD["cloudflare"]}, {"state": "works", "text": ""})
+
+    def silent(*a, **k):
+        raise requests.ReadTimeout("slow")
+    monkeypatch.setattr(painter, "call", silent)
+    with pytest.raises(util.Problem, match="did not answer"):
+        painter._cloudflare("a river", 1, False, lambda: None)
+
+    class Broken:
+        headers = {"content-type": "video/mp4"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def iter_content(self, size):
+            yield b"x" * 10
+            raise requests.exceptions.ChunkedEncodingError("cut")
+    for module in (clips, pictures):
+        monkeypatch.setattr(module, "get", lambda *a, **k: Broken())
+    with pytest.raises(util.Problem, match="broke in the middle"):
+        clips._whole_file({"source": "Pixabay", "url": "https://example.org/a.mp4"}, tmp_path / "x.part")
+    Broken.headers = {"content-type": "image/jpeg"}
+    with pytest.raises(util.Problem, match="broke in the middle"):
+        pictures.download({"url": "https://example.org/a.jpg"})
 
 
 def test_the_makers_own_idea_reaches_the_writer(fake):

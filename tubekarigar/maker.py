@@ -117,7 +117,11 @@ def version(worker, before: Job, b: dict) -> Job:
     answer: the translation from your own chat. Without it a writing key translates."""
     script, old = finished_script(before), before.state["options"]
     fmt, wanted, _ = chosen({"format": b.get("format") or before.state["format"], "voice": b.get("voice") or old.get("voice"), "mode": "words"})
-    language, mine = voice.VOICES[wanted]["language"], own.chosen(old.get("own"))
+    language = voice.VOICES[wanted]["language"]
+    try:
+        mine = own.chosen(old.get("own"))
+    except Problem:
+        raise Problem("One of your own files of this video is not here any more. Press “Change the words” and choose your files again.") from None
     if language != before.state["language"]:
         if b.get("answer"):
             script = {**writer.translated_by_chat(str(b["answer"]), script, language, not mine), "language": language}

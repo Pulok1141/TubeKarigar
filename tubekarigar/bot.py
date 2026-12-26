@@ -476,13 +476,23 @@ class Bot:
             self.review(job)
             return None
         if what == "ok" and value in ("0", "1"):
+            if youtube.state(job.dir).get("unsure"):
+                self.send_upload(job)
+                return None
             thumb.ready(job)
             self.publisher.approve(job, {**youtube.suggested(job), "kids": value == "1", "privacy": "private", "publish_at": ""})
             note(job, sending=message, there=False)
             self.going[jid] = {"message": message, "text": ""}
             return "Approved"
-        if what == "on":
-            self.publisher.carry_on(job)
+        if what in ("on", "sure"):
+            if what == "on":
+                self.publisher.carry_on(job)
+            else:  # you looked in YouTube Studio, and it is not there
+                st = youtube.state(job.dir)
+                if not st.get("unsure"):
+                    raise Problem("There is nothing to continue here.")
+                youtube.same_channel(st)
+                self.publisher.approve(job, {**youtube.suggested(job), **(st.get("details") or {}), "sure": True})
             note(job, sending=message)
             self.going[jid] = {"message": message, "text": ""}
             return "It goes on"
@@ -672,7 +682,7 @@ class Bot:
                 self.say(*self.there(job))
         elif up["status"] == "failed":
             self.going.pop(job.id, None)
-            again = [] if up.get("unsure") or youtube.state(job.dir).get("signin") else [[key("Continue", f"on:{job.id}")]]
+            again = [[key("It is not there: Send it again", f"sure:{job.id}")]] if up.get("unsure") else [] if youtube.state(job.dir).get("signin") else [[key("Continue", f"on:{job.id}")]]
             self.say(f"The upload of <b>{e(job.state['title'])}</b> did not finish.\n\n{e(up['error'])}", again)
 
     def caption(self, job: Job, extra: str = "") -> str:

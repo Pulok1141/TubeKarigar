@@ -41,7 +41,7 @@ function patchPublish(job) {
   if (!host) return;
   const u = job.upload || {}, c = S.state.channel, view = publishView(job);
   const make = { sending, there, trouble, connect: connectFirst, form: uploadForm }[view];
-  draw(host, "publish", [job.id, view, c, S.state.sign_in, view === "form" ? 0 : [u.status, u.error, u.extras, u.seen, u.unsure]], () => [el("h2", {}, "Put it on YouTube"), make(job)]);
+  draw(host, "publish", [job.id, job.finished, view, c, S.state.sign_in, view === "form" ? 0 : [u.status, u.error, u.extras, u.seen, u.unsure]], () => [el("h2", {}, "Put it on YouTube"), make(job)]);
   if (view === "sending") {
     const p = u.total ? u.sent / u.total : 0;
     $("#send-bar").style.setProperty("--p", p);
@@ -119,7 +119,9 @@ function uploadForm(job) {
 }
 
 function filled(job, d) {
-  const a = PUB.typed[job.id] ??= { ...d.answers, tags: [d.answers.tags].flat().join(", ") };
+  const was = PUB.typed[job.id], fresh = { ...d.answers, tags: [d.answers.tags].flat().join(", "), film: job.finished };
+  if (!was || was.film !== job.finished) PUB.typed[job.id] = was ? { ...was, description: fresh.description, synthetic: fresh.synthetic, film: job.finished } : fresh; // new pictures bring new credits
+  const a = PUB.typed[job.id];
   const count = (key, most) => { const c = el("small", { class: "soft num" }), show = () => { c.textContent = `${[...a[key]].length.toLocaleString("en")} of ${most.toLocaleString("en")}`; c.classList.toggle("over", [...a[key]].length > most); }; show(); return [c, show]; };
   const [titleCount, countTitle] = count("title", 100), [textCount, countText] = count("description", 5000);
   const flow = { dir: "auto", lang: job.language, spellcheck: false };
@@ -153,17 +155,23 @@ function thumbnailMaker(job, d) {
   const t = { ...d.thumbnail };
   const src = () => `/media/${job.id}/thumbnail.jpg?v=${PUB.stamp}`;
   const img = el("img", { src: src(), alt: "The thumbnail", class: job.format }), wrong = el("p", { class: "problem", role: "alert", hidden: true });
-  let timer, turn = 0;
-  const make = (wait = 0) => { clearTimeout(timer); timer = setTimeout(async () => {
-    const mine = ++turn;
+  let timer, drawing = false, changed = false;
+  const work = async () => { // one after another, so that the newest choice is always the one that stays
+    changed = true;
+    if (drawing) return;
+    drawing = true;
     img.classList.add("busy");
-    try { await api(`/api/jobs/${job.id}/thumbnail`, { text: t.text, shot: t.shot, style: t.style }); wrong.hidden = true; }
-    catch (e) { wrong.hidden = false; wrong.textContent = e.shown ? e.message : "TubeKarigar is not answering."; }
-    if (mine !== turn) return;
+    while (changed) {
+      changed = false;
+      try { await api(`/api/jobs/${job.id}/thumbnail`, { text: t.text, shot: t.shot, style: t.style }); wrong.hidden = true; }
+      catch (e) { wrong.hidden = false; wrong.textContent = e.shown ? e.message : "TubeKarigar is not answering."; }
+    }
+    drawing = false;
     PUB.stamp = Date.now();
     img.src = src();
     img.classList.remove("busy");
-  }, wait); };
+  };
+  const make = (wait = 0) => { clearTimeout(timer); timer = setTimeout(work, wait); };
   const strip = el("div", { class: "strip", role: "group", "aria-label": "Picture for the thumbnail" }, job.shots.map((s, i) => el("button", { type: "button", "aria-pressed": String(i === t.shot), "aria-label": `Use picture ${i + 1}: ${s.picture.title}`,
     onclick: (e) => { t.shot = i; $$("button", strip).forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); make(); } }, el("img", { src: `/media/${job.id}/${s.small}`, alt: "", loading: "lazy" }))));
   return el("div", { class: "thumb-maker" }, el("h3", {}, "Thumbnail"), img,

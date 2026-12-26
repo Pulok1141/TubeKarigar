@@ -14,6 +14,8 @@
 - Each key has two buttons: one opens the page where you create it, the other pastes, tests and saves it.
 - Scripts can be written by your own ChatGPT, Claude or Gemini chat: copy the request, paste the answer. No key needed.
 - For people who already pay for one: Claude and ChatGPT API keys, optional and never needed.
+- “Offline Bangla” speaks first when you choose it. Until now an online voice came before it.
+- A connection that breaks while a photo or clip is loading costs that picture, not the whole video.
 
 ## 0.1.1
 

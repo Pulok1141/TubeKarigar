@@ -5,6 +5,7 @@ import pytest
 from tubekarigar import languages, voice
 from tubekarigar.aloud import SIGNS, aloud, own_list, share
 from tubekarigar.text import nfc, split_words
+from tubekarigar.util import Problem
 
 
 def say(text, language, own=""):
@@ -81,3 +82,24 @@ def test_a_child_never_stands_in_for_an_adult():
     for v, d in languages.VOICES.items():
         if v not in kids:
             assert not kids & set(voice.order(d["language"], v)), v
+
+
+@pytest.mark.parametrize("wanted, asked", [("offline-bn", ["offline-bn"]), ("bn-BD-NabanitaNeural", ["bn-BD-NabanitaNeural"])])
+def test_the_chosen_voice_is_asked_first_also_the_offline_one(tmp_path, monkeypatch, wanted, asked):
+    heard = []
+
+    def speaks(say, name, *a):
+        heard.append(name)
+        return sound(1, -0.2), [], "exact"
+    monkeypatch.setattr(voice, "ENGINES", {"edge": speaks, "offline": speaks})
+    monkeypatch.setattr(voice, "_join", lambda folder, scenes, parts, name, *a: {"voice": name})
+    assert voice.speak_scenes(tmp_path, [{"say": "নদী বয়ে যায়।"}], "bn", "short", wanted, lambda: None, lambda *a: None)["voice"] == wanted
+    assert heard == asked
+
+
+def test_an_offline_voice_that_fails_hands_over(tmp_path, monkeypatch):
+    def fails(*a):
+        raise Problem("not installed")
+    monkeypatch.setattr(voice, "ENGINES", {"edge": lambda *a: (sound(1, -0.2), [], "exact"), "offline": fails})
+    monkeypatch.setattr(voice, "_join", lambda folder, scenes, parts, name, *a: {"voice": name})
+    assert voice.speak_scenes(tmp_path, [{"say": "নদী বয়ে যায়।"}], "bn", "short", "offline-bn", lambda: None, lambda *a: None)["voice"].startswith("bn-")

@@ -368,7 +368,7 @@ def download(rec: dict) -> Path:
             raise Problem("That address is not a picture.")
         data = bytearray()
         started = time.monotonic()
-        for part in r.iter_content(1 << 16):
+        for part in net.parts(r, 1 << 16):
             data += part
             if len(data) > MAX_BYTES or time.monotonic() - started > 90:
                 raise Problem("The picture is too large or too slow.")

@@ -31,9 +31,9 @@ export function simply(scene, about) {
 
 export const spread = (many, most) => (many <= most ? [...Array(many).keys()] : Array.from({ length: most }, (_, i) => Math.floor((i * many) / most)));
 
-/** AI pictures for some of the shots, evenly over the film: a map from the number of the shot to {blob, record}. */
-export async function find(scenes, shots, { title, look, wishes, key }, tall, tell, signal) {
-  const out = new Map(), wanted = spread(shots.length, R.keyless), [, name, style] = R.looks.find((l) => l[0] === look) || R.looks[0], count = new Map(), same = new Map(), about = latin(title) ? title : "";
+/** AI pictures for some of the free shots, evenly over the film: a map from the number of the shot to {blob, record}. */
+export async function find(scenes, shots, free, { title, look, wishes, key }, tall, tell, signal) {
+  const out = new Map(), wanted = spread(free.length, R.keyless).map((i) => free[i]), [, name, style] = R.looks.find((l) => l[0] === look) || R.looks[0], count = new Map(), same = new Map(), about = latin(title) ? title : "";
   let told = null, trouble = "", failed = 0;
   tell(0, wanted.length);
   if (key) try { told = await scenesToPaint(scenes, title, name, wishes, key, signal); } catch { signal?.throwIfAborted(); }

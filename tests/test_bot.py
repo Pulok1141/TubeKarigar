@@ -424,6 +424,23 @@ def test_an_upload_started_on_the_page_is_told_too(app, phone, google):
     assert len(google.videos) == 1
 
 
+def test_an_upload_that_may_have_arrived_is_sent_again_only_after_you_looked(app, phone, google):
+    paired(app, phone)
+    google.trouble = ["", "", "", "drop and expire"]
+    job = film()
+    (job.dir / "poster.jpg").write_bytes(fakes.picture(1, 900, 600))
+    app.bot.out.put(("film", job.id))
+    until(lambda: phone.last()[1].get("film"))
+    phone.tap("Upload to YouTube")
+    until(lambda: "Before it goes up" in text(phone))
+    phone.tap("No, not for children: upload")
+    until(lambda: "Look in YouTube Studio" in text(phone))
+    assert len(google.videos) == 1 and labels(phone.last()[1]) == ["It is not there: Send it again"]
+    phone.tap("It is not there: Send it again")
+    until(lambda: "is on River Stories. Only you can see it." in text(phone))
+    assert len(google.videos) == 2 and not youtube.state(job.dir)["unsure"]
+
+
 def test_big_films_come_as_a_smaller_copy(app, phone, monkeypatch, data):
     paired(app, phone, channel=False)
     job = film(size=20_000)

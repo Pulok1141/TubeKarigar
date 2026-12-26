@@ -124,6 +124,9 @@ export function isGraphic(image) {
 
 export const alike = (t) => (t.toLowerCase().match(/\p{L}{3,}/gu) || []).filter((w) => !FILLER.has(w)).slice(0, 3).join(" ");
 
+/** The visitor's own files come first, and again wherever a scene names nothing to show. The Windows app has the same rule in own.place. */
+export const takesOwn = (n, scene, own) => own.length > 0 && (n < own.length || !scene.search?.length);
+
 /** One photo for every shot. Returns [{blob, record}] with record null for the visitor's own photos and {drawn: n} when nothing fits.
  *  ready: moving clips and AI pictures that were already found for some of the shots. */
 export async function choose(scenes, shots, tall, own, ready, tell, signal) {
@@ -141,7 +144,7 @@ export async function choose(scenes, shots, tall, own, ready, tell, signal) {
   for (const [n, shot] of shots.entries()) {
     signal?.throwIfAborted();
     tell(n, shots.length);
-    if (own.length && (n < own.length || !(ready.get(n)?.cartoon || scenes[shot.scene].search?.length))) { out.push({ ...own[n % own.length], record: null }); continue; }
+    if (takesOwn(n, scenes[shot.scene], own) && !(n >= own.length && ready.get(n)?.cartoon)) { out.push({ ...own[n % own.length], record: null }); continue; }
     if (ready.has(n)) { out.push(ready.get(n)); continue; }
     let got = null, spare = null, graphics = 0;
     for await (const r of from(scenes[shot.scene])) {

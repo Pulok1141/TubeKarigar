@@ -229,6 +229,50 @@ def test_a_sign_in_that_ran_out_is_explained_and_the_upload_goes_on_after_it(web
     assert not youtube.account()["again"] and len(google.sessions) == 1 and len(google.videos) == 1
 
 
+def test_an_upload_never_moves_to_another_channel_by_itself(web, google):
+    connect(web)
+    job = film()
+    google.keys.clear()
+    google.trouble = ["", "signed out"]
+    assert sent(web, job)["signin"]
+    google.channel, google.channel_id = "My other channel", "UC456"
+    connect(web)
+    s = until(lambda: (x := youtube.state(job.dir)) and not x["signin"] and x)
+    assert s["status"] == "failed" and "approved this for the channel “River Stories”" in s["error"] and "My other channel" in s["error"]
+    r = web.post(f"/api/jobs/{job.id}/upload/continue", json={}, headers=H)
+    assert r.status_code == 400 and "River Stories" in r.json["error"] and not google.videos
+    s = sent(web, job)  # approved again, now for the other one, from the first byte
+    assert s["status"] == "done" and s["channel"] == "My other channel" and len(google.sessions) == 2 and len(google.videos) == 1
+
+
+def test_a_waiting_upload_stops_when_the_channel_changes(web, google):
+    connect(web)
+    job = film()
+    web.post(f"/api/jobs/{job.id}/upload", json=ANSWERS, headers=H)  # approved, and the app closes
+    google.channel, google.channel_id = "My other channel", "UC456"
+    connect(web)
+    s = finish(web, job)
+    assert s["status"] == "failed" and "River Stories" in s["error"] and not google.videos
+
+
+def test_new_pictures_need_new_credits_and_a_new_approval(web, google):
+    connect(web)
+    job = film()
+    google.refuse["videos"] = (403, "quotaExceeded")
+    assert sent(web, job, title="My own title", description="Mine. “Boat” by Ann")["status"] == "failed"
+    google.refuse.clear()
+    web.application.extensions["worker"].submit = lambda job: None  # the film itself is made elsewhere
+    assert web.post(f"/api/jobs/{job.id}/retry", json={"again": "pictures"}, headers=H).status_code == 200
+    (job.dir / "credits.txt").write_text("Pictures:\n“Lake” by Bob (CC BY 4.0) https://example.org/2\n", "utf-8")
+    job.update(status="review", finished=2.0)
+    r = web.post(f"/api/jobs/{job.id}/upload/continue", json={}, headers=H)
+    assert r.status_code == 400 and "nothing to continue" in r.json["error"]
+    a = web.get(f"/api/jobs/{job.id}/upload").json["answers"]
+    assert "by Bob" in a["description"] and "by Ann" not in a["description"] and a["title"] == "My own title"
+    s = sent(web, job, **{k: a[k] for k in ("title", "description")})
+    assert s["status"] == "done" and "by Bob" in google.videos[s["video"]]["meta"]["snippet"]["description"]
+
+
 @pytest.mark.parametrize("why, says", [("quotaExceeded", "daily limit"), ("uploadLimitExceeded", "tomorrow")])
 def test_limits_are_named_and_the_upload_can_go_on_later(web, google, why, says):
     connect(web)
@@ -365,6 +409,8 @@ def test_hundreds_of_photos_still_fit_into_the_description(data):
 def test_ai_pictures_that_look_real_preset_the_answer_about_altered_content(data):
     job = film()
     util.write_json(job.dir / "pictures.json", {**util.read_json(job.dir / "pictures.json"), "ai": 3})
+    assert youtube.suggested(job)["synthetic"]
+    job.update(options={"look": "film"})
     assert youtube.suggested(job)["synthetic"]
     job.update(options={"look": "anime"})
     assert not youtube.suggested(job)["synthetic"]

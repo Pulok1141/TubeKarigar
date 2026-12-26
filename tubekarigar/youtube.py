@@ -354,7 +354,7 @@ def suggested(job: Job) -> dict:
             tags.append(t)
     options = s.get("options") or {}
     return {"title": " ".join(_clean(s["title"]).split())[:100], "description": text, "tags": tags, "category": FITTING.get(options.get("kind", ""), "27"), "privacy": "private", "publish_at": "",
-            "kids": None, "synthetic": bool(pics.get("ai")) and options.get("look", "photo") == "photo", "captions": True, "thumbnail": True, "cut": cut}
+            "kids": None, "synthetic": bool(pics.get("ai")) and options.get("look", "photo") in ("photo", "film"), "captions": True, "thumbnail": True, "cut": cut}
 
 
 def checked(raw: dict) -> dict:
@@ -467,7 +467,7 @@ def _send(folder: Path, language: str, check) -> str:
     """Send the file piece by piece and return YouTube's id for it. A broken connection goes on where it stopped."""
     st, path = state(folder), folder / "final.mp4"
     total, body = path.stat().st_size, _resource(st["details"], language)
-    mark = digest(body, total, int(path.stat().st_mtime))
+    mark = digest(body, total, int(path.stat().st_mtime), st.get("channel_id"))
     session = (unprotect(st["session"]) or "") if st.get("session") and st.get("mark") == mark else ""
     if session and not _ours(session):
         session = ""
@@ -571,10 +571,27 @@ def _settled(seen: dict) -> bool:
     return seen["upload"] in ("processed", "failed", "rejected", "deleted", "gone") or seen["work"] in ("succeeded", "failed", "terminated")
 
 
+def same_channel(st: dict) -> None:
+    """You approved the upload for one channel. It never goes to another one by itself."""
+    now = account() or {}
+    if st.get("channel_id") and now.get("id") and st["channel_id"] != now["id"]:
+        raise Problem(f"You approved this for the channel “{st.get('channel')}”, but “{now.get('name')}” is connected now. " + (
+            f"Connect “{st.get('channel')}” again under Setup." if st.get("video") else f"Approve it again to send it to “{now.get('name')}”, or connect the other channel under Setup."))
+
+
+def pictures_changed(folder: Path) -> None:
+    """The film gets new pictures. What was going to be sent is out of date: new credits, and a new approval."""
+    st = state(folder)
+    if st and not st.get("video"):
+        kept = {k: v for k, v in (st.get("details") or {}).items() if k not in ("description", "synthetic", "cut")}
+        change(folder, details=kept, signin=False, **({} if st.get("unsure") else {"status": "changed", "error": ""}))
+
+
 def publish(job: Job, check, hurry=lambda: False) -> None:
     """The whole journey: the video, its subtitles, its thumbnail, then a look at what YouTube made of it."""
     folder, language = job.dir, job.state["language"]
     st = state(folder)
+    same_channel(st)
     if not st.get("video"):
         change(folder, status="sending", error="", unsure=False)
         video = _send(folder, language, check)
@@ -653,7 +670,10 @@ class Publisher:
         """Uploads that you approved, and that stopped only because Google asked for a new sign-in, go on by themselves."""
         for s in list_jobs():
             if (job := Job.load(s["id"])) and (st := state(job.dir)).get("signin") and st.get("status") == "failed":
-                self.carry_on(job)
+                try:
+                    self.carry_on(job)
+                except Problem as e:  # another channel was connected: this needs a new approval
+                    change(job.dir, error=str(e), signin=False)
 
     def start(self) -> None:
         for s in list_jobs():
@@ -691,7 +711,7 @@ class Publisher:
                 raise Problem("This video is already on its way.")
             if st.get("unsure") and not answers.get("sure"):
                 raise Problem(UNSURE)
-            change(job.dir, details=details, status="queued", error="", signin=False, channel=account()["name"], approved=time.time(), total=(job.dir / "final.mp4").stat().st_size,
+            change(job.dir, details=details, status="queued", error="", signin=False, channel=account()["name"], channel_id=account().get("id") or "", approved=time.time(), total=(job.dir / "final.mp4").stat().st_size,
                    **({"unsure": False, "all": False, "session": ""} if st.get("unsure") else {}))
             self._add(job.id)
 
@@ -699,10 +719,11 @@ class Publisher:
         """Go on after a problem, or try the subtitles and the thumbnail again."""
         with self.lock:
             st = state(job.dir)
-            if not st.get("details") or self.busy(job.id):
-                raise Problem("There is nothing to continue here.")
             if st.get("unsure"):
                 raise Problem(UNSURE)
+            if "description" not in (st.get("details") or {}) or self.busy(job.id):
+                raise Problem("There is nothing to continue here.")
+            same_channel(st)
             change(job.dir, status="queued", error="", signin=False)
             self._add(job.id)
 

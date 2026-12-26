@@ -21,6 +21,7 @@ class Google:
         self.trouble: list[str] = []           # what the next pieces of a video run into
         self.refuse: dict[str, tuple] = {}     # videos | captions | thumbnails | channels | list -> (code, reason)
         self.scope, self.channel, self.lifetime, self.say_no = SCOPE, "River Stories", None, False
+        self.channel_id = "UC123"
         self.captions, self.thumbnails, self.revoked, self.pieces, self.metas = {}, {}, [], [], []
         self.uploaded, self.looks = "processed", 0
         outer = self
@@ -87,7 +88,7 @@ class Google:
                 if kind in outer.refuse:
                     return self.no(*outer.refuse[kind])
                 if what == "channels":
-                    return self.send(200, {"items": [{"id": "UC123", "snippet": {"title": outer.channel}}]} if outer.channel else {"pageInfo": {"totalResults": 0}})
+                    return self.send(200, {"items": [{"id": outer.channel_id, "snippet": {"title": outer.channel}}]} if outer.channel else {"pageInfo": {"totalResults": 0}})
                 if what == "videos" and self.command == "POST":
                     meta = json.loads(body)
                     outer.metas.append(meta)

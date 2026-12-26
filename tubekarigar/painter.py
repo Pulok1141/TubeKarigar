@@ -44,8 +44,11 @@ FLUX = "@cf/black-forest-labs/flux-1-schnell"
 
 def _cloudflare(prompt: str, seed: int, tall: bool, check) -> bytes:
     k = config.keys("cloudflare")
-    r = call("POST", f"{BASE['cloudflare']}/client/v4/accounts/{k['account_id']}/ai/run/{FLUX}", headers={"Authorization": f"Bearer {k['token']}"},
-             json={"prompt": prompt[:2000], "steps": 4, "seed": seed}, timeout=(10, 90))
+    try:
+        r = call("POST", f"{BASE['cloudflare']}/client/v4/accounts/{k['account_id']}/ai/run/{FLUX}", headers={"Authorization": f"Bearer {k['token']}"},
+                 json={"prompt": prompt[:2000], "steps": 4, "seed": seed}, timeout=(10, 90))
+    except OSError:
+        raise Problem("Cloudflare did not answer.") from None
     d = _json(r)
     if r.status_code in (401, 403):
         raise Spent("Cloudflare no longer accepts the key.")

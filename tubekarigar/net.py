@@ -38,6 +38,14 @@ breaker = Breaker()
 sleep = time.sleep  # replaced in tests
 
 
+def parts(r: requests.Response, size: int):
+    """A file piece by piece. A connection that breaks on the way costs this file, not the whole video."""
+    try:
+        yield from r.iter_content(size)
+    except requests.RequestException:
+        raise Problem("The connection broke in the middle of the file.") from None
+
+
 def get(name: str, url: str, attempts: int = 3, trip: bool = True, longest: int = 12, rest=None, **kw) -> requests.Response:
     """GET with retries. Raises Problem when the service cannot answer. trip=False: a failure here does not rest the whole service."""
     if trip and breaker.resting(name):

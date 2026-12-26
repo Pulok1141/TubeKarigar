@@ -356,12 +356,14 @@ def speak_scenes(folder: Path, scenes: list[dict], language: str, fmt: str, want
     def turns():
         voices = order(language, wanted)
         natural = [v for v in voices if VOICES[v]["engine"] == "edge"]
+        if voices[0] == wanted and wanted not in natural:  # somebody chose the offline voice
+            yield wanted
         yield from natural
         for _ in range(3):
             for v in sorted((v for v in natural if v in quiet), key=lambda v: v not in spoken):
                 breaker.worked(f"Edge voice {v}")
                 yield v
-        yield from (v for v in voices if v not in natural)
+        yield from (v for v in voices if v not in natural and v not in tried)
 
     for voice in turns():
         info, over = VOICES[voice], threading.Event()

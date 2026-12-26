@@ -279,6 +279,7 @@ def create_app(worker: Worker | None = None) -> Flask:
             raise Problem("This video is on YouTube already. To change it, press “Change the words” and make a new one.")
         if body().get("again") == "pictures" and job.state["status"] == "review":  # look again for shots that got a drawn background
             job.forget("pictures")
+            youtube.pictures_changed(job.dir)
             for name in ("Pixabay", "Pexels", "Wikimedia Commons", "Openverse"):
                 net.breaker.worked(name)
         elif job.state["status"] not in ("failed", "stopped"):
@@ -333,7 +334,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         job = finished_or_problem(jid)
         first, saved = youtube.suggested(job), youtube.state(job.dir).get("details") or {}
         thumb.ready(job)
-        return jsonify(answers={**first, **saved, **({"cut": False} if saved else {})}, categories=list(youtube.CATEGORIES.items()), privacy=list(youtube.PRIVACY.items()), styles=list(thumb.STYLES.items()),
+        return jsonify(answers={**first, **saved, **({"cut": False} if "description" in saved else {})}, categories=list(youtube.CATEGORIES.items()), privacy=list(youtube.PRIVACY.items()), styles=list(thumb.STYLES.items()),
                        thumbnail=read_json(job.dir / "thumbnail.json"), shots=len((read_json(job.dir / "pictures.json") or {}).get("shots") or []))
 
     @app.post("/api/jobs/<jid>/upload")
