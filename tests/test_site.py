@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from tubekarigar import languages, text
+from tubekarigar import languages, text, writer
 from tubekarigar.aloud import aloud, own_list
+from tubekarigar.util import Problem
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "site" / "api")]
@@ -66,6 +67,30 @@ def test_the_website_follows_the_same_rules():
         assert [tuple(g) for g in web["aloud"]] == aloud(words, j["language"], own_list(OWN)), j
         assert web["sentences"] == text.split_sentences(j["text"]) and web["tidy"] == text.tidy(j["text"])
         assert web["ends"] == [text.ends_phrase(w) for w in words]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs Node")
+def test_your_own_chat_gets_the_same_request_and_is_read_the_same(monkeypatch):
+    import fakes
+    facts = [{"title": "River", "page": "https://en.wikipedia.org/wiki/River", "text": " ".join(("A river is a natural stream of fresh water. " * 4).split())}]
+    monkeypatch.setattr(writer, "notes", lambda topic, language: facts if language == "en" else facts * 2)
+    jobs = []
+    for code, l in languages.LANGUAGES.items():
+        ask = {"topic": "The “river”\\n", "language": code, "seconds": 90, "kind": "own", "wishes": "funny, for teenagers" if code != "en" else ""}
+        other = fakes.written("Write one in " + ("English" if not l.hello.isascii() and code not in LATIN else "Bangla"))
+        jobs.append({"ask": ask, "hello": l.hello, "answers": [fakes.written(f"You are the {l.name} editor") if l.name.isalpha() else other, other, "REQUEST", "Here you are.", '{"title": "x"']})
+    pages = [{"title": f["title"], "fullurl": f["page"], "extract": f["text"], "index": 1} for f in facts]
+    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_chat.mjs")], input=json.dumps({"jobs": jobs, "pages": pages}).encode(), capture_output=True, check=True, timeout=60).stdout)
+    for job, web in zip(jobs, out):
+        code = job["ask"]["language"]
+        ours = writer.chat_request(**job["ask"])
+        assert web["text"] == ours["request"] and web["facts"] == ours["facts"] and web["own"] > 0.9, code
+        for a, read in zip(job["answers"], web["read"]):
+            try:
+                d = writer.from_chat(ours["request"] if a == "REQUEST" else a, code, ours["facts"])
+                assert read == {"title": d["title"], "scenes": d["scenes"], "claims": d["check_claims"], "sources": d["sources"]}, code
+            except Problem as e:
+                assert read == str(e), code
 
 
 @pytest.fixture

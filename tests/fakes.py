@@ -16,7 +16,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 GOOD = {"gemini": "good-gemini-key-000", "groq": "good-groq-key-000", "openrouter": "good-openrouter-key-000",
         "cloudflare": "good-cloudflare-token-000", "account": "0123456789abcdef0123456789abcdef", "pixabay": "good-pixabay-key-000",
-        "pexels": "good-pexels-key-000", "telegram": "123456789:good-telegram-token-00000000", "client_id": "good.apps.example", "client_secret": "good-client-secret"}
+        "pexels": "good-pexels-key-000", "telegram": "123456789:good-telegram-token-00000000", "client_id": "good.apps.example", "client_secret": "good-client-secret",
+        "anthropic": "sk-ant-good-key-000000", "openai": "sk-good-openai-key-000000"}
 
 
 def picture(seed: int, w: int = 900, h: int = 1200) -> bytes:
@@ -67,6 +68,7 @@ class Fake:
         self.pictures: dict[int, bytes] = {}
         self.clips: dict[int, bytes] = {}
         self.painted = 0
+        self.asked: list[tuple[str, str]] = []  # which paid model was asked
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -100,6 +102,8 @@ class Fake:
                 outer.hits.append((name, self.path))
                 if name in outer.mode:
                     m = outer.mode[name]
+                    if isinstance(m, tuple):
+                        return self.send(*m)
                     return self.send(200, b"<html>login</html>", "text/html") if m == "html" else self.send(m, {"error": "forced"})
                 auth = self.headers.get("authorization", "")
                 bearer = auth.removeprefix("Bearer ")
@@ -112,6 +116,31 @@ class Fake:
                         return self.send(200, {"models": [{"name": f"models/{m}", "supportedGenerationMethods": ["embedContent" if "embed" in m else "generateContent"]} for m in
                             ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-3-flash-preview", "gemini-3.1-pro-preview", "gemini-embed")]})
                     return self.send(400, {"error": {"code": 400, "message": "API key not valid.", "details": [{"reason": "API_KEY_INVALID"}]}})
+                if name == "anthropic":  # as platform.claude.com describes it: a wrong field or an old version is refused
+                    if self.headers.get("x-api-key") != GOOD["anthropic"]:
+                        return self.send(401, {"type": "error", "error": {"type": "authentication_error", "message": "invalid x-api-key"}})
+                    if self.headers.get("anthropic-version") != "2026-10-21":
+                        return self.send(400, {"type": "error", "error": {"type": "invalid_request_error", "message": "anthropic-version"}})
+                    if method == "GET":
+                        return self.send(200, {"data": [{"type": "model", "id": "claude-opus-5-6"}, {"type": "model", "id": "claude-haiku-5-5"}], "has_more": False})
+                    if path != "v1/messages" or set(form) - {"model", "max_tokens", "messages"} or not form.get("max_tokens"):
+                        return self.send(400, {"type": "error", "error": {"type": "invalid_request_error", "message": "field"}})
+                    prompt = form["messages"][0]["content"]
+                    outer.prompts.append(prompt)
+                    outer.asked.append((name, form["model"]))
+                    if outer.answer is None:
+                        return self.send(200, {"type": "message", "content": [], "stop_reason": "refusal", "stop_details": {"type": "refusal", "category": None}})
+                    return self.send(200, {"type": "message", "content": [{"type": "thinking", "thinking": "", "signature": "x"}, {"type": "text", "text": outer.answer(prompt)}], "stop_reason": "end_turn"})
+                if name == "openai":  # as developers.openai.com describes the Responses API
+                    if bearer != GOOD["openai"]:
+                        return self.send(401, {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error", "code": "invalid_api_key"}})
+                    if method == "GET":
+                        return self.send(200, {"object": "list", "data": [{"id": "gpt-6.3-astra"}, {"id": "gpt-6-luna"}]})
+                    if path != "v1/responses" or set(form) - {"model", "input", "max_output_tokens", "store"}:
+                        return self.send(400, {"error": {"message": "field", "type": "invalid_request_error"}})
+                    outer.prompts.append(form["input"])
+                    outer.asked.append((name, form["model"]))
+                    return self.send(200, {"status": "completed", "output": [{"type": "reasoning", "summary": []}, {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": outer.answer(form["input"])}]}]})
                 if method == "POST" and name == "cloudflare" and "/ai/run/" in path and bearer == GOOD[name]:
                     outer.painted += 1
                     return self.send(200, {"success": True, "result": {"image": base64.b64encode(picture(500 + outer.painted, 800, 800)).decode()}})

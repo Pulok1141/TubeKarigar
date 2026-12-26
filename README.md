@@ -17,6 +17,7 @@ Developer: **Mahmudul Hasan Pulok**
 
 - **Any topic** in 10 kinds of video: explained, story, list, how-to, history, motivation, for children, comparison, advert, and your own idea.
   A free AI writes the script from Wikipedia facts, then checks it a second time. This needs one free key.
+- **Your own chat**: one button copies the whole request for your ChatGPT, Claude or Gemini, another one takes the answer back. No key needed.
 - **Your own words**: paste any text. This needs no key at all.
 - **Read and change the script** before the video is made.
 - **75 languages and 309 voices**, with a Listen button. Captions work in every script, also right-to-left and unspaced ones.
@@ -42,7 +43,7 @@ The full plan is in [SPEC.md](SPEC.md).
 
 ## Videos about any topic
 
-Pasting your own words needs no key. To let the app write about a topic, add a free Google Gemini key: on the **Setup** page of the Windows app,
+Pasting your own words needs no key. To let the app write about a topic, use your own ChatGPT, Claude or Gemini chat, or add a free Google Gemini key: on the **Setup** page of the Windows app,
 or on the website under **Write it for me**. In the Windows app a free Pixabay key makes the photos much better.
 
 User guide: [English](docs/guide.en.md) · [বাংলা](docs/guide.bn.md)

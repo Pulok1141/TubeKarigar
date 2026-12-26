@@ -1,7 +1,7 @@
 // The page of the web edition: the form, the progress and the finished video.
 import { R, LANG, VOICES, aloud, joiner, ownList, parseScript, writeScript, splitWords, sentences, spoken, tidy } from "./text.js";
 import { articles } from "./pictures.js";
-import { write, models, pictureWords } from "./write.js";
+import { write, models, pictureWords, chatRequest, fromChat } from "./write.js";
 import { makeFilm, speak, canRecord, onDisk, pattern, drawEvent, fonts, playable, cartoonOf } from "./film.js";
 
 const $ = (s) => document.querySelector(s), panel = $("#panel"), live = $("#live"), head = $("#work h1"), lead = $("#work .lead"), screen = $("#screen");
@@ -15,7 +15,7 @@ const say = (t) => { live.textContent = ""; setTimeout(() => { live.textContent 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window: nothing is remembered */ } } };
 
 const homes = [navigator.language, ...(navigator.languages || [])].map((l) => l.split("-")[0]).map((l) => ({ no: "nb", nn: "nb", tl: "fil" })[l] || l).filter((l) => LANG[l]), home = homes[0] || "en";
-const F = { mode: "words", format: "short", language: home, voice: "", topic: "", kind: "explain", short: 45, long: 120, title: "", text: "", pictures: "", claims: [], sources: [], show: "photos", look: "photo", wishes: "", ...store.get("tubekarigar") };
+const F = { mode: "words", format: "short", language: home, voice: "", topic: "", kind: "explain", short: 45, long: 120, title: "", text: "", pictures: "", claims: [], sources: [], facts: [], chat: null, show: "photos", look: "photo", wishes: "", ...store.get("tubekarigar") };
 if (!LANG[F.language]) F.language = "en";
 if (!R.shows.some((s) => s[0] === F.show)) F.show = "photos";
 if (!R.looks.some((s) => s[0] === F.look)) F.look = "photo";
@@ -117,12 +117,8 @@ function form(focus) {
   const about = topic ? [
     el("label", {}, el("span", {}, "What is it about?"), el("textarea", { id: "topic", rows: 3, style: "min-height:96px", maxLength: 400, value: F.topic, ...flow, oninput: typed("topic"), placeholder: "Anything: how black holes form, five ways to save money, three days in Istanbul…" })),
     el("div", { class: "pair" }, pick("kind", "Kind of video", R.kinds.map(([k, name]) => [k, name]), F.kind, (v) => { set({ kind: v }); if (v === "own") $("#wishes").focus(); }),
-      pick("length", "Length", R.lengths[F.format].filter((s) => s <= (onDisk() ? 1800 : 600)).map((s) => [String(s), s < 120 ? `${s} seconds` : `${s / 60} minutes`]), String(F[F.format]), (v) => set({ [F.format]: Number(v) }))),
+      pick("length", "Length", R.lengths[F.format].filter((s) => s <= (onDisk() ? 1800 : 600)).map((s) => [String(s), s < 120 ? `${s} seconds` : `${s / 60} minutes`]), String(F[F.format]), (v) => { set({ [F.format]: Number(v) }); form("#length"); })),
     wishes("Your own idea for it", "Optional: who it is for, how it should feel, what must be in it. For example: funny, for teenagers, a grandmother tells it"),
-    key() ? el("p", { class: "hint" }, "Written with your own Gemini key. ", el("button", { type: "button", class: "link", onclick: () => { store.set("tubekarigar-key", null); form("#key"); } }, "Remove the key"))
-      : el("div", { class: "note" }, el("p", {}, "Writing for you needs one free Google Gemini key. It takes about two minutes and no bank card: ", el("a", { href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "get your key"), ", then paste it here."),
-        el("div", { class: "beside", style: "margin-top:10px" }, el("input", { type: "password", id: "key", autocomplete: "off", "aria-label": "Gemini key", placeholder: "Gemini key" }), el("button", { type: "button", onclick: (e) => addKey(e.target) }, "Add")),
-        el("p", { class: "hint", style: "margin-top:8px" }, "The key stays in this browser and is sent to Google only.")),
   ] : [
     el("label", {}, el("span", {}, "Title"), el("input", { type: "text", id: "title", maxLength: 100, value: F.title, ...flow, oninput: typed("title"), placeholder: "Empty: your first sentence is used" })),
     el("label", {}, el("span", {}, "The words to speak"), el("textarea", { id: "words", rows: 8, value: F.text, ...flow, "aria-describedby": "tally", oninput: typed("text"), placeholder: "Paste or write anything: a story, a lesson, news, a poem, an advert for your shop…" })),
@@ -133,6 +129,14 @@ function form(focus) {
     el("details", {}, el("summary", {}, "Choose pictures and headings for each part"), el("p", { class: "hint" }, "Put these on a line of their own, above the part they belong to:"),
       el("p", {}, el("code", {}, "[old boat, river]"), " shows these pictures from here on"), el("p", {}, el("code", {}, "# Life on the river"), " shows these words at the top of the screen")),
   ];
+  const hand = key() ? el("p", { class: "hint" }, "Written with your own Gemini key. ", el("button", { type: "button", class: "link", onclick: () => { store.set("tubekarigar-key", null); form("#key"); } }, "Remove the key"))
+      : el("div", { class: "note keys" }, el("p", {}, el("b", {}, "Two free ways to get the script. "), "Add a free Google Gemini key once, in about two minutes and without a bank card, and every script needs one press. Or let your own chat write it, below."),
+        el("div", { class: "row" }, el("a", { class: "button", href: "https://aistudio.google.com/apikey", target: "_blank", rel: "noopener" }, "Create my free Gemini key"), el("button", { type: "button", id: "paste-key", onclick: pasteKey }, "Paste my key")),
+        el("input", { type: "password", id: "key", autocomplete: "off", "aria-label": "Gemini key", placeholder: "Or paste the key into this box", oninput: (e) => { if (e.target.value.trim().length >= 30) addKey(); } }),
+        el("p", { class: "hint" }, "The key stays in this browser and is sent to Google only."));
+  const chat = ownChat({ open: F.chat ?? !key(), toggled: (open) => set({ chat: open }), limit: wanted() > R.chatMost ? `A chat can write up to ${R.chatMost / 60} minutes in one answer. Choose a shorter length for this way.` : "",
+      request: async () => { if (!spoken(F.topic)) throw new Error("Type a topic first."); const r = await chatRequest({ topic: F.topic.trim(), language: F.language, seconds: wanted(), kind: F.kind, wishes: F.wishes.trim() }); set({ facts: r.facts }); return r.text; },
+      answer: async (answer) => written(fromChat(answer, F.language, F.facts)) });
   const rename = el("details", {}, el("summary", {}, "Does the voice say a name wrong?"), el("p", { class: "hint" }, "Write it the way it sounds, one on each line. The screen keeps your spelling, and Listen lets you check it."),
     el("textarea", { id: "names", rows: 3, style: "min-height:96px", maxLength: 12000, value: names(), dir: "auto", "aria-label": "How names should sound", placeholder: "Worcester = Wooster",
       oninput: (e) => store.set("tubekarigar-names", { ...store.get("tubekarigar-names"), [F.language]: e.target.value }) }));
@@ -150,7 +154,9 @@ function form(focus) {
     !["clips", "mixed"].includes(F.show) ? null : el("p", { class: "hint" }, "Free clips come from Wikimedia Commons. Where none fits your words, a photo is shown."),
     F.show !== "cartoon" ? null : el("p", { class: "hint" }, "Drawn and moved right here, without a key. Each drawing pops in when its word is spoken."),
     rename,
-    el("div", { class: "row" }, go)));
+    topic ? hand : null,
+    topic && !key() ? null : el("div", { class: "row" }, go),
+    topic ? chat : null));
   count();
   preview();
   if (focus) $(focus)?.focus({ preventScroll: true });
@@ -193,11 +199,23 @@ async function hear(button) {
   button.disabled = false;
 }
 
-async function addKey(button) {
-  const k = $("#key").value.trim();
-  if (k.length < 20) return problem(button.parentElement, "Paste the whole key first.");
+async function addKey() {
+  const button = $("#paste-key"), box = $("#key"), k = box.value.trim();
+  if (k.length < 20) return problem(box, "This is not a Gemini key. Press “Create my free Gemini key”, copy the key there and paste it here.");
+  if (button.disabled) return;
   button.disabled = true; button.textContent = "Testing…";
-  try { await models(k); store.set("tubekarigar-key", k); form("#topic"); say("The key works."); } catch (e) { button.disabled = false; button.textContent = "Add"; problem(button.parentElement, e.message); }
+  try { await models(k); store.set("tubekarigar-key", k); form("#topic"); say("The key works."); } catch (e) { button.disabled = false; button.textContent = "Paste my key"; box.select(); problem(box, e.message); }
+}
+async function pasteKey() {
+  try { $("#key").value = (await navigator.clipboard.readText()).trim(); } catch { $("#key").focus(); return problem($("#key"), "This browser did not allow pasting by button. Tap the box, hold it and choose Paste, or press Ctrl and V."); }
+  addKey();
+}
+
+const wanted = () => (R.lengths[F.format].includes(F[F.format]) ? F[F.format] : R.lengths[F.format][0]);
+function written(s) {
+  set({ mode: "words", title: s.title, text: writeScript(s.scenes), claims: s.claims, sources: s.sources, pictures: "" });
+  form("#words");
+  say("The script is ready. Change anything you like, then make the video.");
 }
 
 async function script(button) {
@@ -206,11 +224,8 @@ async function script(button) {
   const stop = new AbortController();
   button.disabled = true;
   try {
-    const seconds = R.lengths[F.format].includes(F[F.format]) ? F[F.format] : R.lengths[F.format][0];
-    const s = await write({ topic: F.topic.trim(), language: F.language, seconds, kind: F.kind, wishes: F.wishes.trim(), key: key(), signal: stop.signal, tell: (t) => { button.textContent = t; say(t); } });
-    set({ mode: "words", title: s.title, text: writeScript(s.scenes), claims: s.claims, sources: s.sources, pictures: "" });
-    form("#words");
-    say("The script is ready. Change anything you like, then make the video.");
+    const s = await write({ topic: F.topic.trim(), language: F.language, seconds: wanted(), kind: F.kind, wishes: F.wishes.trim(), key: key(), signal: stop.signal, tell: (t) => { button.textContent = t; say(t); } });
+    written(s);
   } catch (e) { button.disabled = false; button.textContent = "Write the script"; problem(button.parentElement, e.message); }
 }
 

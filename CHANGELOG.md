@@ -8,7 +8,9 @@
 - Thumbnails with big words in every language, in three styles, on any picture of the video.
 - Five choices for the screen: photos, moving clips, both, AI pictures, and cartoons that the app draws and moves by itself.
 - A box for your own idea, the kinds “Advert” and “My own idea”, and a search field for languages and voices.
-- Keys can be pasted and tested with one press.
+- Each key has two buttons: one opens the page where you create it, the other pastes, tests and saves it.
+- Scripts can be written by your own ChatGPT, Claude or Gemini chat: copy the request, paste the answer. No key needed.
+- For people who already pay for one: Claude and ChatGPT API keys, optional and never needed.
 
 ## 0.1.1
 

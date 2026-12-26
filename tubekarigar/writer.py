@@ -1,4 +1,4 @@
-"""Writes a script about any topic with a free AI service, using facts from Wikipedia, in the language you choose."""
+"""Writes a script about any topic, using facts from Wikipedia, in the language you choose. With a free AI service, your own chat, or a paid key you added yourself."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import requests
 
 from . import config, net
 from .languages import EDITION, get
-from .services import BASE, _json, call
+from .services import BASE, CLAUDE_VERSION, _json, call
 from .text import tidy, written_in
 from .util import Problem, digest, log, read_json, write_json
 
@@ -28,6 +28,11 @@ KINDS = {  # what the page offers, and what the writer is told
 LENGTHS = {"short": (30, 45, 60, 90, 180), "long": (120, 240, 360, 600, 900, 1200, 1800, 3600, 7200)}  # seconds
 CHAPTER = 180  # longer scripts than two of these are written chapter by chapter
 WAIT = (10, 150)
+CHAT_MOST = 600  # seconds of video that an ordinary chat can write in one answer
+PAID = {  # from platform.claude.com and developers.openai.com, December 2026. Used only with a key that somebody pays for and added on purpose.
+    "anthropic": {"best": ("claude-opus-5-6",), "small": ("claude-haiku-5-5",)},
+    "openai": {"best": ("gpt-6.3-astra", "gpt-6.2-sol"), "small": ("gpt-6-luna",)},
+}
 
 
 # ---------------------------------------------------------------- the free services: prompt -> text
@@ -79,7 +84,38 @@ def _groq_models(k: dict) -> list[str]:
     return [m for m in GROQ if m in offered]
 
 
+def _paid_refused(r: requests.Response, name: str) -> Problem:
+    e = _json(r).get("error")
+    said = f"{e.get('type')} {e.get('code')}" if isinstance(e, dict) else ""
+    if r.status_code == 402 or re.search("billing_error|insufficient_quota|credit_balance", said):
+        return Problem(f"{name} says there is no credit left for the key.")
+    if r.status_code == 429:
+        return Problem(f"{name} is asked too often right now, or your spending limit is reached.")
+    return _refused(r, name)
+
+
+def _claude(prompt: str, k: dict, model: str) -> str:
+    r = call("POST", f"{BASE['anthropic']}/v1/messages", headers={"x-api-key": k["key"], "anthropic-version": CLAUDE_VERSION}, timeout=(10, 280),
+             json={"model": model, "max_tokens": 16000, "messages": [{"role": "user", "content": prompt}]})
+    if not r.ok:
+        raise _paid_refused(r, "Claude")
+    d = _json(r)
+    if d.get("stop_reason") == "refusal":
+        raise Problem("Claude did not want to write about this.")
+    return "".join(b.get("text") or "" for b in d.get("content") or [] if b.get("type") == "text")
+
+
+def _chatgpt(prompt: str, k: dict, model: str) -> str:
+    r = call("POST", f"{BASE['openai']}/v1/responses", headers={"Authorization": f"Bearer {k['key']}"}, timeout=(10, 280),
+             json={"model": model, "input": prompt, "max_output_tokens": 25000, "store": False})
+    if not r.ok:
+        raise _paid_refused(r, "ChatGPT")
+    return "".join(c.get("text") or "" for x in _json(r).get("output") or [] if x.get("type") == "message" for c in x.get("content") or [] if c.get("type") == "output_text")
+
+
 WRITERS = {  # name, models it may use, how to ask. The order is the order they are tried in.
+    "anthropic": ("Claude", lambda k: list(PAID["anthropic"].get(k.get("model"), PAID["anthropic"]["best"])), _claude),
+    "openai": ("ChatGPT", lambda k: list(PAID["openai"].get(k.get("model"), PAID["openai"]["best"])), _chatgpt),
     "gemini": ("Google Gemini", _gemini_models, _gemini),
     "groq": ("Groq", _groq_models, lambda p, k, m: _chat("Groq", f"{BASE['groq']}/openai/v1/chat/completions", k["key"], m, p)),
     # “openrouter/free” chooses among free models only, so it can never cost anything.
@@ -257,6 +293,35 @@ def write(topic: str, language: str, seconds: int, kind: str, check=lambda: None
     script = _second_look(script, language, facts, check, wishes)
     return {"title": script["title"], "check_claims": script["check"], "writer": name,
             "sources": [{"title": f["title"], "page": f["page"]} for f in facts if f["title"] in script["used"]],
+            "scenes": [{"say": p["say"], "key": p["screen"], "search": p["pictures"]} for p in script["parts"]]}
+
+
+# ---------------------------------------------------------------- the same with your own chat: no key, and nothing to pay here
+
+def for_chat(language: str) -> str:
+    name = get(language).name
+    return f"""
+
+Before you answer, read your script once more as a strict {name} editor and fact checker, and correct it without telling me.
+Put the JSON in one code block and write nothing outside it, so that it can be copied with one press."""
+
+
+def chat_request(topic: str, language: str, seconds: int, kind: str, wishes: str = "") -> dict:
+    """Everything a chat has to know, ready to be pasted into your own ChatGPT, Claude or Gemini."""
+    facts = notes(topic, language)
+    return {"request": _brief(topic, language, seconds, kind, facts, wished(wishes)) + for_chat(language), "facts": [{"title": f["title"], "page": f["page"]} for f in facts]}
+
+
+def from_chat(answer: str, language: str, facts: list[dict]) -> dict:
+    """The answer of that chat as a script, or a plain sentence that says what to do."""
+    if SHAPE in answer:
+        raise Problem("This is the request itself. Send it in your chat first, then copy the answer and paste it here.")
+    try:
+        script = _read(language)(answer)
+    except Problem as e:
+        raise Problem(f"This answer is not in {get(language).name}. Choose its language, or ask your chat again with a new request." if "did not answer in" in str(e)
+                      else "This is not the whole answer. In your chat, press the copy button of the answer and paste it here again.") from None
+    return {"title": script["title"], "check_claims": script["check"], "writer": "your own chat", "sources": [f for f in facts if f["title"] in script["used"]],
             "scenes": [{"say": p["say"], "key": p["screen"], "search": p["pictures"]} for p in script["parts"]]}
 
 

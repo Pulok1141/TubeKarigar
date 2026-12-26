@@ -16,6 +16,7 @@ Made for creators everywhere. No topic is built in. Bangla gets extra care, beca
 - Any topic or your own words in, finished video out, in all 75 languages (309 voices) that the free voice service really offers.
   Not “100 languages”: no free service was found that offers 100 with a natural voice.
 - **Totally free, always.** No paid service, no trial that turns into a bill, no step that needs a bank card.
+- Your own ChatGPT, Claude or Gemini chat can write the script by copy and paste. Somebody who already pays for a Claude or ChatGPT API key may add it. It is marked as paid, never needed and never suggested.
   A service without a permanent free tier is not used. If one free service fails or runs out, use the next one.
 - Nothing is published until it is approved, on the dashboard or in Telegram.
 - The app says which keys it needs, where to get each one, and tests it.

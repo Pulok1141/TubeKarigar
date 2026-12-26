@@ -30,8 +30,8 @@ def look_options(b: dict) -> dict:
     return {"show": show, "look": look, "wishes": " ".join(tidy(str(b.get("wishes") or "")).split())[:600]}
 
 
-def topic_options(b: dict, fmt: str) -> dict:
-    """What the page sent for “write it for me”, checked. Raises Problem with plain words."""
+def topic_options(b: dict, fmt: str, own_chat: bool = False) -> dict:
+    """What the page sent for “write it for me”, checked. Raises Problem with plain words. own_chat: somebody's own ChatGPT writes it, so no key is needed."""
     topic = " ".join(tidy(str(b.get("topic") or "")).split())
     if not any(c.isalnum() for c in topic):
         raise Problem("Type a topic first.")
@@ -40,9 +40,16 @@ def topic_options(b: dict, fmt: str) -> dict:
     kind, seconds = b.get("kind") or "explain", b.get("seconds") or writer.LENGTHS[fmt][1]
     if kind not in writer.KINDS or seconds not in writer.LENGTHS[fmt]:
         raise Problem("Choose a kind of video and a length.")
-    if not writer.ready():
+    if own_chat and seconds > writer.CHAT_MOST:
+        raise Problem(f"A chat can write up to {writer.CHAT_MOST // 60} minutes in one answer. Choose a shorter length, or use a free writing key.")
+    if not own_chat and not writer.ready():
         raise Problem("To write about a topic, add one free writing key under Setup first. Or paste your own words: that needs no key.")
     return {"topic": topic, "kind": kind, "seconds": seconds}
+
+
+def pages(found) -> list[dict]:
+    """The articles a script was written from, as the page sent them back."""
+    return [{"title": str(s.get("title"))[:200], "page": str(s.get("page"))[:400]} for s in found if isinstance(s, dict) and str(s.get("page")).startswith("https://")][:40] if isinstance(found, list) else []
 
 
 def words_options(b: dict, language: str) -> dict:
@@ -55,8 +62,7 @@ def words_options(b: dict, language: str) -> dict:
     return {"title": " ".join(tidy(str(b.get("title") or "")).split())[:100], "text": text,
             "pictures": " ".join(tidy(str(b.get("pictures") or "")).split())[:200],
             "claims": [str(c)[:200] for c in b.get("claims") or [] if isinstance(c, str)][:30],
-            "sources": [{"title": str(s.get("title"))[:200], "page": str(s.get("page"))[:400]} for s in b.get("sources") or []
-                        if isinstance(s, dict) and str(s.get("page")).startswith("https://")][:40]}
+            "sources": pages(b.get("sources"))}
 
 
 def new_video(fmt: str, wanted: str, kind: str, options: dict) -> Job:

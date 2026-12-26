@@ -107,6 +107,28 @@ export async function write({ topic, language, seconds, kind, wishes = "", key, 
   return out;
 }
 
+/** Everything your own ChatGPT, Claude or Gemini has to know to write this script. No key is needed. */
+export async function chatRequest({ topic, language, seconds, kind, wishes = "", signal }) {
+  const name = LANG[language].name, facts = await notes(topic, language, signal), how = R.kinds.find((k) => k[0] === kind)[2];
+  return { text: fill(R.prompts.brief, { topic, how, extra: wished(wishes), amount: amount(seconds, language), seconds: String(seconds), language: name, facts: known(facts) }) + fill(R.prompts.chat, { language: name }), facts: facts.map(({ title, page }) => ({ title, page })) };
+}
+
+const SCRIPTS = "Latin Cyrillic Greek Arabic Hebrew Devanagari Bengali Gurmukhi Gujarati Tamil Telugu Kannada Malayalam Sinhala Thai Lao Myanmar Khmer Georgian Ethiopic Hangul Canadian_Aboriginal Armenian Oriya".split(" ").map((s) => new RegExp(`\\p{Script=${s}}`, "u")).concat(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u);
+/** How much of a text uses the letters of this language, from 0 to 1. */
+export function writtenIn(text, language) {
+  const l = LANG[language], ours = SCRIPTS.filter((r) => r.test(l.hello + l.native)), letters = text.match(/\p{L}/gu) || [];
+  return letters.length ? letters.filter((c) => ours.some((r) => r.test(c))).length / letters.length : 0;
+}
+
+/** What that chat answered, as a script. */
+export function fromChat(answer, language, facts) {
+  if (answer.includes(R.prompts.shape)) throw new Error("This is the request itself. Send it in your chat first, then copy the answer and paste it here.");
+  let s;
+  try { s = script(answer); } catch { throw new Error("This is not the whole answer. In your chat, press the copy button of the answer and paste it here again."); }
+  if (writtenIn(s.parts.map((p) => p.say).join(""), language) < 0.6) throw new Error(`This answer is not in ${LANG[language].name}. Choose its language, or ask your chat again with a new request.`);
+  return { title: s.title, scenes: s.parts.map((p) => ({ say: p.say, key: p.screen, search: p.pictures })), claims: s.check, sources: facts.filter((f) => s.used.includes(f.title)) };
+}
+
 /** What an AI painter should draw for each scene: two different views, in English. */
 export async function scenesToPaint(scenes, title, look, wishes, key, signal) {
   const out = [];

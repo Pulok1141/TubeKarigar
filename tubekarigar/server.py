@@ -13,7 +13,7 @@ from . import APP_NAME, __author__, __version__, config, health, net, painter, t
 from .bot import Bot
 from .jobs import ID_RE, Job, Worker, clean_work_files, jobs_dir, list_jobs
 from .languages import ALSO, LANGUAGES
-from .maker import SHOWS, chosen, look_options, make, order, topic_options
+from .maker import SHOWS, chosen, look_options, make, order, pages, topic_options
 from .services import GROUPS, SERVICES, clean_fields, run_test
 from .text import write_script
 from .util import ASSETS, DATA, Problem, log, read_json
@@ -124,7 +124,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         for g in GROUPS:
             items = [{"id": s.id, "name": s.name, "why": s.why, "link": s.link, "steps": [[x, ""] if isinstance(x, str) else x for x in s.steps],
                       "recommended": s.recommended, "note": s.note, "saved": s.id in c["keys"], "test": c["tests"].get(s.id),
-                      "fields": [{"name": f.name, "label": f.label, "secret": f.secret, "kind": f.kind} for f in s.fields]}
+                      "fields": [{"name": f.name, "label": f.label, "secret": f.secret, "kind": f.kind, "options": f.options, "now": c["keys"].get(s.id, {}).get(f.name) if f.kind == "choice" else None} for f in s.fields]}
                      for s in SERVICES.values() if s.group == g["id"]]
             groups.append({**g, "services": items})
         limits = {k: v for k, v in (c.get("limits") or {}).items() if time.time() - v["seen"] < 86400}
@@ -138,7 +138,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         """What never changes while the app runs, so the page asks only once."""
         return jsonify(languages=[{"id": k, "name": v.name, "native": v.native, "hello": v.hello, "also": ALSO.get(k, ""), "rtl": v.right_to_left, "spaces": v.spaces} for k, v in LANGUAGES.items()],
                        voices=[{"id": k, "name": v["name"], "language": v["language"], "label": v["label"], "offline": v["engine"] == "offline"} for k, v in voice.VOICES.items()],
-                       kinds=[{"id": k, "name": v[0]} for k, v in writer.KINDS.items()], lengths=writer.LENGTHS,
+                       kinds=[{"id": k, "name": v[0]} for k, v in writer.KINDS.items()], lengths=writer.LENGTHS, chat_most=writer.CHAT_MOST,
                        shows=[{"id": k, "name": v} for k, v in SHOWS.items()], looks=[{"id": k, "name": v[0]} for k, v in painter.LOOKS.items()], keyless=painter.KEYLESS)
 
     @app.get("/media/samples/<name>")
@@ -171,7 +171,10 @@ def create_app(worker: Worker | None = None) -> Flask:
     @app.post("/api/keys/<sid>")
     def save_key(sid):
         s = SERVICES.get(sid) or abort(404)
-        fields = clean_fields(s, body())
+        sent, now = body(), config.keys(sid)
+        if now and any(f.kind == "choice" for f in s.fields):  # only another choice: the saved key stays
+            sent = {**now, **{k: v for k, v in sent.items() if str(v or "").strip()}}
+        fields = clean_fields(s, sent)
         result = run_test(s, fields)
         saved = result["state"] != "bad_key"  # a wrong key is never kept, and never replaces a working one
         if saved:
@@ -226,6 +229,22 @@ def create_app(worker: Worker | None = None) -> Flask:
             d = writer.write(o["topic"], voice.VOICES[wanted]["language"], o["seconds"], o["kind"], wishes=o["wishes"])
         finally:
             writing.release()
+        return jsonify(title=d["title"], text=write_script(d["scenes"]), claims=d["check_claims"], sources=d["sources"], writer=d["writer"])
+
+    @app.post("/api/chat/request")
+    def chat_request():
+        """The request for your own ChatGPT, Claude or Gemini. No key is needed."""
+        b = body()
+        fmt, wanted, _ = chosen({**b, "mode": "topic"})
+        o = {**topic_options(b, fmt, own_chat=True), **look_options(b)}
+        return jsonify(**writer.chat_request(o["topic"], voice.VOICES[wanted]["language"], o["seconds"], o["kind"], o["wishes"]))
+
+    @app.post("/api/chat/answer")
+    def chat_answer():
+        """What that chat answered, as a script to read and change."""
+        b = body()
+        _, wanted, _ = chosen({**b, "mode": "topic"})
+        d = writer.from_chat(str(b.get("answer") or ""), voice.VOICES[wanted]["language"], pages(b.get("facts")))
         return jsonify(title=d["title"], text=write_script(d["scenes"]), claims=d["check_claims"], sources=d["sources"], writer=d["writer"])
 
     @app.post("/api/voices/<vid>/sample")

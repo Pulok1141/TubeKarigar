@@ -94,7 +94,7 @@ const STEPS = [["script", "Script"], ["voice", "Voice"], ["pictures", "Pictures"
 const DOING = { script: "Preparing the script", voice: "Recording the voice", pictures: "Finding pictures", render: "Making the video" };
 
 /** What is typed in the form. It is kept in this browser, so a closed tab never loses a script. */
-const blank = { mode: "", topic: "", kind: "explain", short: 45, long: 240, title: "", text: "", pictures: "", format: "short", language: "", voice: "", claims: [], sources: [], show: "photos", look: "photo", wishes: "" };
+const blank = { mode: "", topic: "", kind: "explain", short: 45, long: 240, title: "", text: "", pictures: "", format: "short", language: "", voice: "", claims: [], sources: [], facts: [], chat: null, show: "photos", look: "photo", wishes: "" };
 const F = { ...blank };
 try { Object.assign(F, JSON.parse(localStorage.getItem("draft") || "{}")); } catch { /* private window */ }
 const keep = () => { try { localStorage.setItem("draft", JSON.stringify(F)); } catch { /* private window */ } };
@@ -164,22 +164,24 @@ function newVideo() {
 
   const send = () => ({ mode: F.mode, format: F.format, voice: F.voice, topic: F.topic, kind: F.kind, seconds: F[F.format], title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes });
   const go = el("button", { class: "go", type: "submit" }, "Make the video");
-  const read = topic && can && F[F.format] <= 360 ? el("button", { type: "button", onclick: () => act(read, async () => {
-    const r = await api("/api/script", send());
+  const read = topic && can && F[F.format] <= 360 ? el("button", { type: "button", onclick: () => act(read, async () => written(await api("/api/script", send())), "Writing, up to a minute…") }, "Show me the script first") : null;  // a long script is written while its video is made
+
+  const written = (r) => {
     set({ mode: "words", title: r.title, text: r.text, claims: r.claims, sources: r.sources, pictures: "" });
     swap(() => { studio(); $("#words").focus({ preventScroll: true }); });
     toast(`Written by ${r.writer}. Change anything you like, then make the video.`);
-  }, "Writing, up to a minute…") }, "Show me the script first") : null;  // a long script is written while its video is made
-
+  };
+  const chat = () => ownChat({ open: F.chat ?? !can, toggled: (open) => set({ chat: open }), limit: F[F.format] > S.choices.chat_most ? `A chat can write up to ${S.choices.chat_most / 60} minutes in one answer. Choose a shorter length for this way.` : "",
+    request: async () => { const r = await api("/api/chat/request", send()); set({ facts: r.facts }); return r.request; },
+    answer: async (answer) => written(await api("/api/chat/answer", { ...send(), answer, facts: F.facts })) });
   const wishes = (label, placeholder) => el("label", {}, el("span", {}, label), el("textarea", { id: "wishes", rows: 2, maxLength: 600, value: F.wishes, dir: "auto", placeholder, oninput: (e) => set({ wishes: e.target.value }) }));
   const about = topic ? [
     el("label", {}, el("span", {}, "What is it about?"), el("textarea", { id: "topic", rows: 3, maxLength: 400, value: F.topic, ...flow, oninput: typed("topic"),
       placeholder: "Anything: how black holes form, five ways to save money, a story about a brave fox…" })),
-    can ? el("div", { class: "choices two" },
+    el("div", { class: "choices two" },
       pickOne("Kind of video", S.choices.kinds.map((k) => [k.id, k.name]), F.kind, (v) => { set({ kind: v }); if (v === "own") $("#wishes").focus(); }),
-      pickOne("Length", S.choices.lengths[F.format].map((s) => [s, s < 120 ? `${s} seconds` : s < 3600 ? `${s / 60} minutes` : s === 3600 ? "1 hour" : `${s / 3600} hours`]), F[F.format], (v) => { set({ [F.format]: Number(v) }); redraw("#length"); }, { id: "length" }))
-      : el("p", { class: "hint" }, "Writing for you needs one free key. It takes about two minutes and no bank card. ", el("a", { href: "#setup" }, "Add a writing key"), ", or use “My own words”, which needs no key."),
-    can ? wishes("Your own idea for it", "Optional: who it is for, how it should feel, what must be in it. For example: funny, for teenagers, begins with a question, a grandmother tells it") : null]
+      pickOne("Length", S.choices.lengths[F.format].map((s) => [s, s < 120 ? `${s} seconds` : s < 3600 ? `${s / 60} minutes` : s === 3600 ? "1 hour" : `${s / 3600} hours`]), F[F.format], (v) => { set({ [F.format]: Number(v) }); redraw("#length"); }, { id: "length" })),
+    wishes("Your own idea for it", "Optional: who it is for, how it should feel, what must be in it. For example: funny, for teenagers, begins with a question, a grandmother tells it")]
     : [
       el("label", {}, el("span", {}, "Title"), el("input", { type: "text", id: "title", maxLength: 100, value: F.title, ...flow, oninput: typed("title"), placeholder: "Empty: your first sentence is used" })),
       el("label", {}, el("span", {}, "The words to speak"), el("textarea", { id: "words", rows: 9, maxLength: 110000, value: F.text, ...flow, "aria-describedby": "tally",
@@ -232,7 +234,9 @@ function newVideo() {
       (F.show === "clips" || F.show === "mixed") && !S.state.clip_keys ? el("p", { class: "hint" }, "Without a key, clips come from Wikimedia Commons, which has few of them. Where none fits, a photo is shown. ", el("a", { href: "#setup" }, "A free Pixabay key"), " adds a great many.") : null,
       F.show === "cartoon" ? el("p", { class: "hint" }, "Drawn and moved by TubeKarigar itself, without a key. Each drawing pops in when its word is spoken.") : null,
       names,
-      el("div", { class: "actions" }, go, read))),
+      topic && !can ? el("p", { class: "hint" }, "Two free ways to get the script. ", el("a", { href: "#setup" }, "Add a free writing key once"), " (two minutes, no bank card), and every video needs one press. Or let your own chat write it:")
+        : el("div", { class: "actions" }, go, read),
+      topic ? chat() : null)),
     el("div", { class: `phone ${enter && "arrive"}`, id: "preview" }, sample(F.language, F.mode === "topic" ? F.topic : F.text || F.title)));
 }
 
@@ -462,13 +466,13 @@ function setup() {
   if (!v.childNodes.length) {
     v.append(el("div", { class: "setup" },
       el("div", { class: "enter" }, el("h1", {}, "Setup"),
-        el("p", { class: "lead" }, "Every service here has a free plan. Each key is tested the moment you add it, encrypted on this laptop, and never shown again."),
+        el("p", { class: "lead" }, "Everything works free of charge. For each key, press “Create”, copy it there, come back and press “Paste”. It is tested at once, encrypted on this laptop, and never shown again."),
         el("ul", { class: "can", id: "can" }), S.state.groups.map(group)),
       el("aside", { class: "enter" }, el("div", { id: "health" }), el("div", { id: "offline" }), el("div", { id: "space" }), el("div", { id: "limits" }), el("div", {}, preferences()))));
     loadHealth();
   }
   const works = (id) => S.state.groups.some((g) => g.services.some((s) => s.id === id && s.saved && s.test && s.test.state !== "bad_key"));
-  const writer = ["gemini", "groq", "openrouter", "cloudflare"].some(works);
+  const writer = ["gemini", "groq", "openrouter", "cloudflare", "anthropic", "openai"].some(works);
   const channel = S.state.channel;
   const phone = S.state.bot.name;
   draw($("#can"), "can", [writer, channel, phone], () => [
@@ -525,14 +529,15 @@ function service(s) {
     ? el("div", {}, el("span", { class: "label" }, f.label), el("label", { class: "button file" }, el("span", {}, "Choose the file"),
       el("input", { type: "file", name: f.name, accept: ".json,application/json", "aria-label": f.label,
         onchange: (e) => { e.target.previousSibling.textContent = e.target.files[0] ? e.target.files[0].name : "Choose the file"; } })))
-    : el("div", {}, el("label", {}, el("span", {}, f.label)), el("div", { class: "pasting" }, el("input", { type: f.secret ? "password" : "text", name: f.name, "aria-label": f.label, autocomplete: "off", spellcheck: false, required: true }),
+    : f.kind === "choice" ? el("label", {}, el("span", {}, f.label), el("select", { name: f.name }, f.options.map(([k, text]) => el("option", { value: k, selected: k === f.now }, text))))
+    : el("div", {}, el("label", {}, el("span", {}, f.label)), el("div", { class: "pasting" }, el("input", { type: f.secret ? "password" : "text", name: f.name, "aria-label": f.label, autocomplete: "off", spellcheck: false, required: !s.fields.some((x) => x.kind === "choice") }),
       el("button", { type: "button", "aria-label": `Paste the ${f.label}`, onclick: async (e) => {  // one press: paste, and test when nothing is missing
         try { form.elements[f.name].value = (await navigator.clipboard.readText()).trim(); }
         catch { form.elements[f.name].focus(); say({ state: "unknown", message: "This browser did not allow pasting by button. Click the field and press Ctrl and V." }); return; }
         if (form.checkValidity()) form.requestSubmit(); else (s.fields.map((x) => form.elements[x.name]).find((x) => !x.value) || e.target).focus();
-      } }, "Paste"))))),
+      } }, s.fields.filter((x) => x.kind === "text").length > 1 ? `Paste the ${f.label}` : f.name === "token" ? "Paste my token" : "Paste my key"))))),
   el("div", { class: "actions" }, save));
-  const open = s.steps.some((x) => x[1]) ? null : el("a", { class: "button go", href: s.link, target: "_blank", rel: "noreferrer" }, s.note ? `Open ${s.name}` : `Get my free ${s.name.replace(" Workers AI", "")} key`);
+  const open = s.steps.some((x) => x[1]) ? null : el("a", { class: "button go", href: s.link, target: "_blank", rel: "noreferrer" }, s.id === "pexels" ? "Open Pexels" : s.id === "telegram" ? "Create my free bot" : `Create my ${s.note ? "" : "free "}${s.name.replace(/ Workers AI| API$/, "")} key`);
   const again = el("button", { type: "button", onclick: () => act(again, async () => { say(await api(`/api/keys/${s.id}/test`, {})); await refresh(); }, "Testing…") }, "Test again");
   const remove = el("button", { type: "button", class: "quiet", onclick: () => act(remove, async () => {
     await api(`/api/keys/${s.id}`, {}, "DELETE"); say({}); await refresh(); toast(`${s.name} was removed from this laptop.`);

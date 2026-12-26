@@ -12,7 +12,8 @@ from tubekarigar.text import parse_script
 
 H = {"X-TubeKarigar": "1"}
 KEYS = {"gemini": {"key": fakes.GOOD["gemini"]}, "groq": {"key": fakes.GOOD["groq"]}, "openrouter": {"key": fakes.GOOD["openrouter"]},
-        "cloudflare": {"account_id": fakes.GOOD["account"], "token": fakes.GOOD["cloudflare"]}}
+        "cloudflare": {"account_id": fakes.GOOD["account"], "token": fakes.GOOD["cloudflare"]},
+        "anthropic": {"model": "best", "key": fakes.GOOD["anthropic"]}, "openai": {"model": "best", "key": fakes.GOOD["openai"]}}
 
 
 def add(*names):
@@ -329,3 +330,74 @@ def test_a_broken_plan_is_refused(bad):
     with pytest.raises(util.Problem):
         writer._read_outline(5)(bad)
 
+
+
+# ---------------------------------------------------------------- a paid key of your own, only when you add one
+
+@pytest.mark.parametrize("name,choice,model", [("anthropic", "best", "claude-opus-5-6"), ("anthropic", "small", "claude-haiku-5-5"), ("openai", "best", "gpt-6.3-astra"), ("openai", "small", "gpt-6-luna")])
+def test_the_chosen_paid_model_writes(fake, web, name, choice, model):
+    add("gemini")
+    r = web.post(f"/api/keys/{name}", json={"model": choice, "key": fakes.GOOD[name]}, headers=H).get_json()
+    assert r["saved"] and r["state"] == "works" and "bills" in r["message"]
+    assert writer.write("River", "en", 45, "explain")["writer"] == writer.WRITERS[name][0] and set(fake.asked) == {(name, model)}
+
+
+def test_the_model_can_be_changed_without_the_key(fake, web):
+    web.post("/api/keys/anthropic", json={"model": "best", "key": fakes.GOOD["anthropic"]}, headers=H)
+    assert web.post("/api/keys/anthropic", json={"model": "small", "key": ""}, headers=H).get_json()["saved"]
+    assert config.keys("anthropic") == {"model": "small", "key": fakes.GOOD["anthropic"]}
+    state = web.get("/api/state").get_data(as_text=True)
+    assert fakes.GOOD["anthropic"] not in state and '"now":"small"' in state.replace(" ", "")
+
+
+@pytest.mark.parametrize("name,answer,says", [
+    ("anthropic", (402, {"type": "error", "error": {"type": "billing_error"}}), "no credit left"),
+    ("anthropic", (429, {"type": "error", "error": {"type": "rate_limit_error"}}), "too often"),
+    ("anthropic", (529, {"type": "error", "error": {"type": "overloaded_error"}}), "error 529"),
+    ("openai", (429, {"error": {"type": "insufficient_quota", "code": "credit_balance_exhausted"}}), "no credit left"),
+    ("openai", (429, {"error": {"type": "rate_limit_error", "code": "slow_down"}}), "too often"),
+    ("openai", (401, {"error": "no"}), "no longer accepts the key")])
+def test_a_paid_key_that_fails_is_explained_and_the_free_one_goes_on(fake, name, answer, says):
+    fake.mode[name] = answer
+    add(name)
+    with pytest.raises(util.Problem, match=says):
+        writer.write("River", "en", 45, "explain")
+    add("gemini")
+    assert writer.write("River", "en", 45, "explain")["writer"] == "Google Gemini"
+
+
+def test_claude_may_refuse(fake):
+    fake.answer = None
+    add("anthropic")
+    with pytest.raises(util.Problem, match="did not want to write"):
+        writer.write("River", "en", 45, "explain")
+
+
+# ---------------------------------------------------------------- your own ChatGPT, Claude or Gemini chat: copy, send, paste
+
+ASK = {"topic": "The river", "kind": "own", "seconds": 45, "format": "short", "voice": "bn-IN-TanishaaNeural", "wishes": "a grandmother tells it"}
+
+
+def test_your_own_chat_writes_without_a_key(fake, web):
+    r = web.post("/api/chat/request", json=ASK, headers=H).get_json()
+    for part in ("The river", "a grandmother tells it", "Write one in Bangla", "A river is a natural stream", "strict Bangla editor", "one code block"):
+        assert part in r["request"], part
+    assert r["facts"][0] == {"title": "River", "page": "https://en.wikipedia.org/wiki/River"}
+    d = web.post("/api/chat/answer", json={**ASK, "answer": fakes.written(r["request"]), "facts": r["facts"]}, headers=H).get_json()
+    assert d["writer"] == "your own chat" and d["sources"] == r["facts"][:1] and d["text"].startswith("[river boat, market]") or "[river boat, market]" in d["text"]
+    assert len(parse_script(d["text"], "bn")) == 4 and d["claims"] and not fake.prompts  # nothing was sent to a writing service
+
+
+@pytest.mark.parametrize("answer,says", [("", "not the whole answer"), ("Sure! Here is a nice script about rivers.", "not the whole answer"), ('{"title": "x", "parts": [{"say": "half', "not the whole answer"),
+                                         ("REQUEST", "the request itself"), ("ENGLISH", "not in Bangla")])
+def test_a_wrong_paste_says_what_to_do(fake, web, answer, says):
+    request = web.post("/api/chat/request", json=ASK, headers=H).get_json()["request"]
+    answer = {"REQUEST": request, "ENGLISH": fakes.written("Write one in English")}.get(answer, answer)
+    r = web.post("/api/chat/answer", json={**ASK, "answer": answer, "facts": "odd"}, headers=H)
+    assert r.status_code == 400 and says in r.get_json()["error"]
+
+
+@pytest.mark.parametrize("change,says", [({"topic": " "}, "Type a topic"), ({"format": "long", "seconds": 1800}, "up to 10 minutes"), ({"voice": "x"}, "voice"), ({"kind": "x"}, "kind")])
+def test_the_request_for_a_chat_is_checked(fake, web, change, says):
+    r = web.post("/api/chat/request", json={**ASK, **change}, headers=H)
+    assert r.status_code == 400 and says in r.get_json()["error"]

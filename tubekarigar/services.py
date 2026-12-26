@@ -29,7 +29,10 @@ BASE = {
     "commons": "https://commons.wikimedia.org",
     "wikipedia": "https://{language}.wikipedia.org",
     "pollinations": "https://image.pollinations.ai",
+    "anthropic": "https://api.anthropic.com",
+    "openai": "https://api.openai.com",
 }
+CLAUDE_VERSION = "2026-10-21"
 TIMEOUT = (8, 25)
 
 
@@ -113,6 +116,24 @@ def _cloudflare(k: dict) -> Result:
     return "unknown", f"Cloudflare answered with error {r.status_code}. Try again."
 
 
+def _paid(name: str, company: str, r: requests.Response) -> Result:
+    if x := _common(r, company):
+        return x
+    if r.ok and _json(r).get("data"):
+        return "works", f"Key works. {company} bills each script to your account there."
+    if r.status_code in (400, 401, 403):
+        return "bad_key", f"{company} did not accept this key. Create a new one and copy all of it."
+    return "unknown", f"{company} answered with error {r.status_code}. Try again."
+
+
+def _anthropic(k: dict) -> Result:
+    return _paid("Claude", "Anthropic", call("GET", f"{BASE['anthropic']}/v1/models", headers={"x-api-key": k["key"], "anthropic-version": CLAUDE_VERSION}))
+
+
+def _openai(k: dict) -> Result:
+    return _paid("ChatGPT", "OpenAI", call("GET", f"{BASE['openai']}/v1/models", headers={"Authorization": f"Bearer {k['key']}"}))
+
+
 def _pixabay(k: dict) -> Result:
     r = call("GET", f"{BASE['pixabay']}/api/", params={"key": k["key"], "q": "river", "per_page": 3})
     if x := _common(r, "Pixabay"):
@@ -185,14 +206,15 @@ class Field:
     name: str
     label: str
     secret: bool = True
-    kind: str = "text"  # text | json_file
+    kind: str = "text"  # text | json_file | choice
+    options: tuple = ()  # for a choice: what is saved, and what the page says. The first one is the usual one
 
 
 @dataclass(frozen=True)
 class Service:
     id: str
     name: str
-    group: str          # write | pictures | publish
+    group: str          # write | pictures | publish | paid
     why: str
     link: str
     steps: tuple        # each one a text, or a text with the page it needs
@@ -211,6 +233,9 @@ GROUPS = [
      "text": "Works without a key. Pixabay adds many more photos and most of the moving clips, so it is worth the minute."},
     {"id": "publish", "title": "Uploads, and your phone", "need": "optional",
      "text": "Both are free and set up once: YouTube in about ten minutes, Telegram in two. No video is ever uploaded before you approve it."},
+    {"id": "paid", "title": "Only if you already pay for an API", "need": "optional",
+     "text": "Not needed for anything. These two cost money for every script, and a ChatGPT or Claude subscription does not include them. "
+             "To use your own ChatGPT or Claude chat without paying more, open the Studio, choose “Write it for me” and then “Write it with my own ChatGPT, Claude or Gemini”."},
 ]
 
 SERVICES: dict[str, Service] = {s.id: s for s in [
@@ -262,12 +287,26 @@ SERVICES: dict[str, Service] = {s.id: s for s in [
             (Field("client_file", "The .json file from Google", kind="json_file"),), _youtube, 5,
             parse=parse_client_file),
     Service("telegram", "Telegram bot", "publish", "Order, watch and approve videos from your phone, wherever you are.",
-            "https://t.me/BotFather",
-            (("Open BotFather in Telegram and send /newbot.", "https://t.me/BotFather"),
+            "https://t.me/BotFather?text=/newbot",
+            ("BotFather opens in Telegram with /newbot already typed. Send it.",
              "Give the bot a name, then a username that ends in “bot”.",
              "Copy the token it sends you, paste it here and press “Test and save”.",
              "Press “Pair my phone” and scan the code. The bot then obeys only you."),
             (Field("token", "Bot token"),), _telegram, 6),
+    Service("anthropic", "Claude API", "paid", "Lets Claude write your scripts with your own paid key. It is then asked before the free writers.",
+            "https://platform.claude.com/settings/keys",
+            ("Open the page and sign in to the Claude Console. It needs its own credit.",
+             "Press “Create Key”, give it any name and copy it. It is shown only once.",
+             "Paste it here."),
+            (Field("model", "Which model", secret=False, kind="choice", options=(("best", "Opus 5.6: the best, very roughly 10 to 20 cents a script"), ("small", "Haiku 5.5: the cheapest, under one cent a script"))),
+             Field("key", "API key")), _anthropic, 2, note="Costs money."),
+    Service("openai", "ChatGPT API", "paid", "Lets ChatGPT write your scripts with your own paid key. It is then asked before the free writers.",
+            "https://platform.openai.com/api-keys",
+            ("Open the page and sign in to the OpenAI platform. It needs its own credit.",
+             "Press “Create new secret key” and copy it. It is shown only once.",
+             "Paste it here."),
+            (Field("model", "Which model", secret=False, kind="choice", options=(("best", "GPT-6.3 Astra: the best, very roughly 20 to 40 cents a script"), ("small", "GPT-6 Luna: the cheapest, under one cent a script"))),
+             Field("key", "API key")), _openai, 2, note="Costs money."),
 ]}
 
 
@@ -282,6 +321,9 @@ def clean_fields(service: Service, raw: dict) -> dict:
         out = {}
         for f in service.fields:
             v = str(raw.get(f.name) or "").strip().strip("\"'").strip()
+            if f.kind == "choice":
+                out[f.name] = v if v in dict(f.options) else f.options[0][0]
+                continue
             if not v:
                 raise Problem(f"{f.label} is empty.")
             if len(v) > 500 or re.search(r"\s", v) or not v.isprintable() or not v.isascii():

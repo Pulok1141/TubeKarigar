@@ -38,11 +38,21 @@ The boats leave at dawn. By noon the market is full.
 
 ## 3. Videos about any topic
 
-This needs one free key. It takes about two minutes and no bank card.
+There are two free ways. With a free key, every script needs one press. With your own chat, you need no key at all.
 
-1. Open **Setup** and choose **Google Gemini**. Follow the steps there and paste the key. The app tests it at once.
+**With a free key** (about two minutes, no bank card):
+
+1. Open **Setup** and choose **Google Gemini**. Press **Create my free Google Gemini key**, copy the key on Google's page, come back and press **Paste my key**. The app tests it at once.
 2. Go back to **Studio**, choose **Write it for me** and type a topic.
 3. Press **Make the video**, or **Show me the script first** if you want to read and change it.
+
+**With your own ChatGPT, Claude or Gemini** (no key, up to 10 minutes of video):
+
+1. In the Studio choose **Write it for me**, type the topic and open **Write it with my own ChatGPT, Claude or Gemini**.
+2. Press **Copy the request**, open your chat, paste it and send it.
+3. Copy the whole answer, come back and press **Paste the answer**. The script appears, and you can change it.
+
+A ChatGPT or Claude subscription does not include an API key, so this is the way to use one you already pay for. Setup also takes paid Claude and ChatGPT API keys. Nobody needs them, and each script costs money there.
 
 Never paste a key anywhere except on the Setup page.
 

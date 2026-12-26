@@ -322,3 +322,19 @@ aside .actions { margin-top: 16px; }
 .scan > div { display: grid; gap: 10px; }
 @media (max-width: 560px) { .scan { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .publish-pair { grid-template-columns: minmax(0, 1fr); } .publish .sheet { padding: 20px; } }
+
+/* ---- your own chat writes it ---- */
+.chat { padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px; }
+.chat > summary { cursor: pointer; font-weight: 700; }
+.chat > p { margin: 8px 0 0; color: var(--soft); font-size: .95rem; }
+.chat ol { list-style: none; counter-reset: hand; margin: 18px 0 0; padding: 0; display: grid; gap: 20px; }
+.chat li { counter-increment: hand; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; }
+.chat li::before { content: counter(hand); grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--gold); color: var(--gold); font-weight: 700; font-size: .95rem; }
+.chat li > * { grid-column: 2; margin: 0; }
+.chat li > p { color: var(--soft); font-size: .95rem; }
+.chat li > :nth-child(n+3) { margin-top: 10px; justify-self: start; max-width: 100%; }
+.chat li > textarea { width: 100%; }
+.chat-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-back { display: grid; gap: 10px; width: 100%; justify-items: start; }
+.chat-back textarea { min-height: 62px; width: 100%; }
+.chat p.chat-says { margin-top: 12px; width: 100%; padding: 11px 14px; border-radius: 13px; color: var(--ink); background: color-mix(in srgb, var(--lit) 24%, transparent); }
