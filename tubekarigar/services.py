@@ -292,7 +292,7 @@ SERVICES: dict[str, Service] = {s.id: s for s in [
             "https://t.me/BotFather?text=/newbot",
             ("BotFather opens in Telegram with /newbot already typed. Send it.",
              "Give the bot a name, then a username that ends in “bot”.",
-             "Copy the token it sends you, paste it here and press “Test and save”.",
+             "Copy the token it sends you and paste it here. It is tested and saved at once.",
              "Press “Pair my phone” and scan the code. The bot then obeys only you."),
             (Field("token", "Bot token"),), _telegram, 6),
     Service("anthropic", "Claude API", "paid", "Lets Claude write your scripts with your own paid key. It is then asked before the free writers.",

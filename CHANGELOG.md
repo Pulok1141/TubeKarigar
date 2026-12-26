@@ -2,6 +2,9 @@
 
 ## Next
 
+- In light colours, the “Create my free…” buttons on the Setup page were white on white. They can be read now.
+- A key pasted with Ctrl and V is tested and saved at once, as with the paste button. The button is left out where the browser does not allow it.
+- The Telegram step also leads to Telegram in the browser, for computers without the Telegram app.
 - Before a video over 15 minutes goes up, the app and the bot say that YouTube asks for a confirmed phone number. If YouTube turns a video down, the reason is shown in plain words.
 - After the file from Google or the bot token is saved, the next button, “Connect my channel” or “Pair my phone”, comes into view by itself.
 

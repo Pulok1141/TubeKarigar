@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import time
 
 import pytest
@@ -267,6 +268,17 @@ def test_side_by_side_keeps_order_and_stops_early():
     with pytest.raises(InterruptedError):
         util.side_by_side([work(i) for i in range(10, 90)], 2, stop)
     assert len(ran) < 15
+
+
+def test_no_rule_takes_the_red_from_the_main_button(web):
+    """White words need their red: a plain “.how .button { background }” once made them white on white."""
+    css = web.get("/static/style.css").get_data(as_text=True)
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        for one in re.split(r",(?![^(]*\))", selector):
+            if one.strip() == ".reel button":  # the pictures of the film strip: never a main button
+                continue
+            if " " in one.strip() and re.search(r"(^|\s)(\.button|button)$", one.strip()) and "background" in body:
+                raise AssertionError(f"{one.strip()} also paints the main button")
 
 
 def test_the_word_demo_is_not_shown_anywhere(web):

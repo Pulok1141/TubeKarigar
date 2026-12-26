@@ -574,21 +574,27 @@ function service(s) {
       el("input", { type: "file", name: f.name, accept: ".json,application/json", "aria-label": f.label,
         onchange: (e) => { e.target.previousSibling.textContent = e.target.files[0] ? e.target.files[0].name : "Choose the file"; } })))
     : f.kind === "choice" ? el("label", {}, el("span", {}, f.label), el("select", { name: f.name }, f.options.map(([k, text]) => el("option", { value: k, selected: k === f.now }, text))))
-    : el("div", {}, el("label", {}, el("span", {}, f.label)), el("div", { class: "pasting" }, el("input", { type: f.secret ? "password" : "text", name: f.name, "aria-label": f.label, autocomplete: "off", spellcheck: false, required: !s.fields.some((x) => x.kind === "choice") }),
-      el("button", { type: "button", "aria-label": `Paste the ${f.label}`, onclick: async (e) => {  // one press: paste, and test when nothing is missing
+    : el("div", {}, el("label", {}, el("span", {}, f.label)), el("div", { class: "pasting" }, el("input", { type: f.secret ? "password" : "text", name: f.name, "aria-label": f.label, autocomplete: "off", spellcheck: false, required: !s.fields.some((x) => x.kind === "choice"),
+        onpaste: () => setTimeout(() => { if (form.checkValidity()) form.requestSubmit(); }) }),  // Ctrl and V does the same as the button: paste, then test
+      el("button", { type: "button", class: "by-button", "aria-label": `Paste the ${f.label}`, onclick: async (e) => {  // one press: paste, and test when nothing is missing
         try { form.elements[f.name].value = (await navigator.clipboard.readText()).trim(); }
         catch { form.elements[f.name].focus(); say({ state: "unknown", message: "This browser did not allow pasting by button. Click the field and press Ctrl and V." }); return; }
         if (form.checkValidity()) form.requestSubmit(); else (s.fields.map((x) => form.elements[x.name]).find((x) => !x.value) || e.target).focus();
       } }, s.fields.filter((x) => x.kind === "text").length > 1 ? `Paste the ${f.label}` : f.name === "token" ? "Paste my token" : "Paste my key"))))),
   el("div", { class: "actions" }, save));
   const open = s.steps.some((x) => x[1]) ? null : el("a", { class: "button go", href: s.link, target: "_blank", rel: "noreferrer" }, s.id === "pexels" ? "Open Pexels" : s.id === "telegram" ? "Create my free bot" : `Create my ${s.note ? "" : "free "}${s.name.replace(/ Workers AI| API$/, "")} key`);
+  // a browser that never lets a page read what was copied gets no button that cannot work
+  navigator.permissions?.query({ name: "clipboard-read" }).then((p) => {
+    if (p.state === "denied") $$(".by-button", form).forEach((b) => { b.previousSibling.placeholder = "Click here, then press Ctrl and V"; b.remove(); });
+  }).catch(() => {});
+  const web = s.id === "telegram" ? el("p", { class: "small soft" }, "No Telegram on this computer? ", el("a", { href: "https://web.telegram.org/", target: "_blank", rel: "noreferrer" }, "Use it in the browser"), " and look for @BotFather.") : null;
   const again = el("button", { type: "button", onclick: () => act(again, async () => { say(await api(`/api/keys/${s.id}/test`, {})); await refresh(); }, "Testing…") }, "Test again");
   const remove = el("button", { type: "button", class: "quiet", onclick: () => act(remove, async () => {
     await api(`/api/keys/${s.id}`, {}, "DELETE"); say({}); await refresh(); toast(`${s.name} was removed from this laptop.`);
   }) }, "Remove");
   return el("details", { class: "service", "data-service": s.id, name: "service" },
     el("summary", {}, el("h3", {}, s.name), el("p", {}, s.why), el("span", { class: "chip" })),
-    el("div", { class: "how" }, s.note ? el("p", { class: "answer unknown" }, s.note) : null, el("ol", {}, s.steps.map(([text, link]) => el("li", {}, text, link ? [" ", el("a", { href: link, target: "_blank", rel: "noreferrer" }, "Open that page")] : null))), open ? el("div", {}, open) : null, form, answer,
+    el("div", { class: "how" }, s.note ? el("p", { class: "answer unknown" }, s.note) : null, el("ol", {}, s.steps.map(([text, link]) => el("li", {}, text, link ? [" ", el("a", { href: link, target: "_blank", rel: "noreferrer" }, "Open that page")] : null))), open ? el("div", {}, open) : null, web, form, answer,
       el("div", { class: "actions saved" }, again, remove), el("div", { class: "linked", id: `linked-${s.id}`, hidden: true })));
 }
 
