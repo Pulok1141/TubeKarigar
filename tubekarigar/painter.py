@@ -140,11 +140,14 @@ def spread(many: int, most: int) -> list[int]:
     return list(range(many)) if many <= most else [i * many // most for i in range(most)]
 
 
-def find(scenes: list[dict], shots: list[dict], title: str, look: str, wishes: str, fmt: str, check, tick) -> tuple[dict[int, tuple[Path, dict, str]], str]:
-    """AI pictures for the shots, and one sentence when some could not be made. The other shots get a photo."""
+def find(scenes: list[dict], shots: list[dict], title: str, look: str, wishes: str, fmt: str, check, tick, taken=()) -> tuple[dict[int, tuple[Path, dict, str]], str]:
+    """AI pictures for the shots, and one sentence when some could not be made. The other shots get a photo. taken: shots that already have a picture."""
     net.patience.check = check
     keyed, tall = ready(), fmt == "short"
-    wanted = spread(len(shots), WITH_KEY if keyed else KEYLESS)
+    free = [n for n in range(len(shots)) if n not in taken]
+    wanted = [free[i] for i in spread(len(free), WITH_KEY if keyed else KEYLESS)]
+    if not wanted:
+        return {}, ""
     tick(0, len(wanted), "ideas")
     told = ideas(scenes, title, look, wishes, check)
     style, count, plan, same = LOOKS[look][1], {}, [], {}

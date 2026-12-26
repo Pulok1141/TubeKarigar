@@ -219,4 +219,5 @@ def clean_work_files(keep: set[str]) -> int:
                 size = folder_size(p)
                 shutil.rmtree(p, ignore_errors=True)
                 freed += size - folder_size(p)
-    return freed
+    from . import own
+    return freed + own.clean()

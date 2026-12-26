@@ -496,13 +496,15 @@ def still(shot: dict, fmt: str, files: dict[Path, float]) -> None:
         write_atomic(to, bytes(im.encodeToData(b.skia.kJPEG, 88)))
 
 
-def find(folder: Path, scenes: list[dict], voice: dict, shots: list[dict], fmt: str, title: str, sources: list | None, check, tick) -> list[dict]:
-    """Plans every shot, draws a small picture of each, and writes the same files as the photo search does."""
+def find(folder: Path, scenes: list[dict], voice: dict, shots: list[dict], fmt: str, title: str, sources: list | None, check, tick, ready: dict | None = None) -> list[dict]:
+    """Plans every shot, draws a small picture of each, and writes the same files as the photo search does. ready: your own files for some shots."""
     pics = folder / "pictures"
     pics.mkdir(parents=True, exist_ok=True)
     w, h = SHAPE[fmt]
 
     def one(n: int, shot: dict, scene: dict) -> dict:
+        if ready and n in ready:
+            return pictures.prepare(pics, shot, *ready[n])
         key = digest(VERSION, scene, shot["start"], shot["end"], fmt)
         out = {**shot, "cartoon": scene, "file": f"pictures/{key}.jpg", "small": f"pictures/{key}_s.jpg", "medium": f"pictures/{key}_m.jpg", "hash": key, "size": [w, h],
                "picture": {"id": f"cartoon:{n}:{key}", "source": "TubeKarigar", "title": f"Cartoon: {scene['place']}", "author": "TubeKarigar", "licence": pictures.CARTOON, "licence_url": f"{pictures.FLUENT}/blob/main/LICENSE", "page": pictures.FLUENT}}
@@ -511,6 +513,6 @@ def find(folder: Path, scenes: list[dict], voice: dict, shots: list[dict], fmt: 
         return out
     made = plan(scenes, voice, shots, voice["language"], title, fmt)
     result = side_by_side([lambda n=n, s=s, p=p: one(n, s, p) for n, (s, p) in enumerate(zip(shots, made))], 2, check, lambda n: tick(n, len(shots), "cartoon"))
-    write_json(folder / "pictures.json", {"shots": result, "drawn": 0, "trouble": {}, "clips": 0, "ai": 0})
+    write_json(folder / "pictures.json", {"shots": result, "drawn": 0, "trouble": {}, "clips": sum("clip" in s for s in result), "ai": 0})
     write_atomic(folder / "credits.txt", pictures.credits(result, sources))
     return result

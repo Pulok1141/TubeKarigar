@@ -202,7 +202,14 @@ class Fake:
                     return self.send(200, {"query": {"pages": [outer.commons_page(i) for i in range(1, 9)]}})
                 if name == "openverse":
                     return self.send(200, {"results": [outer.openverse_item(i) for i in range(20, 30)]}, extra=[("x-ratelimit-limit-anon_search", "10/day"), ("x-ratelimit-available-anon_search", "7")])
-                if name == "clip":
+                if name == "nasa":  # its own film, one by another maker, one with somebody's copyright, and a briefing
+                    films = [("Earth Views from the Station", None, ""), ("Earth Views from a Rocket", "Rocket Company", ""), ("Earth Views at Night", None, "Courtesy of a studio"), ("Earth Views Briefing", None, "")]
+                    return self.send(200, {"collection": {"items": [{"href": f"https://images-assets.nasa.gov/video/film {n}/collection.json", "data": [{"nasa_id": f"film {n}", "title": t, "photographer": who, "description": about, "center": "JSC"}]}
+                                                                    for n, (t, who, about) in enumerate(films)]}})
+                if name == "nasa_files" and path.endswith("collection.json"):
+                    return self.send(200, [f"http://images-assets.nasa.gov/video/film 0/film 0~{size}.{kind}" for size, kind in (("orig", "mov"), ("large", "mp4"), ("small", "mp4"), ("thumb", "jpg"))])
+                if name == "clip" or name == "nasa_files":
+                    path = path if name == "clip" else "9"
                     i = int(re.search(r"\d+", path)[0])
                     if i not in outer.clips:
                         outer.clips[i] = moving(200 + i)

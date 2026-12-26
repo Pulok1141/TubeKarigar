@@ -151,7 +151,7 @@ function form(focus) {
     F.show !== "ai" ? null : pick("look", "Look of the pictures", R.looks.map(([k, name]) => [k, name]), F.look, (v) => set({ look: v })),
     topic || F.show !== "ai" || !key() ? null : wishes("What the pictures should be like", "Optional: the hero is a small red robot, always at night, rainy streets"),
     F.show !== "ai" ? null : el("p", { class: "note" }, `A free AI makes ${R.keyless} pictures for one video, about one a minute, with the small mark of pollinations.ai. The other shots show photos. Its rules ask you to check the licence before you earn money with them.`),
-    !["clips", "mixed"].includes(F.show) ? null : el("p", { class: "hint" }, "Free clips come from Wikimedia Commons. Where none fits your words, a photo is shown."),
+    !["clips", "mixed"].includes(F.show) ? null : el("p", { class: "hint" }, "Free clips come from Wikimedia Commons and NASA. Where none fits your words, a photo is shown."),
     F.show !== "cartoon" ? null : el("p", { class: "hint" }, "Drawn and moved right here, without a key. Each drawing pops in when its word is spoken."),
     rename,
     topic ? hand : null,

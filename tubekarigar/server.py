@@ -9,7 +9,7 @@ import time
 
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file, send_from_directory
 
-from . import APP_NAME, __author__, __version__, config, health, net, painter, thumb, voice, writer, youtube
+from . import APP_NAME, __author__, __version__, config, health, net, own, painter, thumb, voice, writer, youtube
 from .bot import Bot
 from .jobs import ID_RE, Job, Worker, clean_work_files, jobs_dir, list_jobs
 from .languages import ALSO, LANGUAGES
@@ -164,7 +164,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         return jsonify(**summary(job.state), shots=pics.get("shots") or [], drawn=pics.get("drawn", 0), ai=pics.get("ai", 0), trouble=pics.get("trouble") or {},
                        checks=read_json(d / "checks.json") if job.state["status"] == "review" else None,
                        claims=script.get("check_claims") or [], sources=script.get("sources") or [], writer=script.get("writer"), audio=(d / "audio.mp3").exists(),
-                       text=write_script(script.get("scenes") or []) if job.state["kind"] == "topic" else (job.state.get("options") or {}).get("text", ""),
+                       text=write_script(script.get("scenes") or []) if job.state["kind"] == "topic" else (job.state.get("options") or {}).get("text", ""), own=(job.state.get("options") or {}).get("own") or [],
                        voice={k: spoken.get(k) for k in ("name", "label", "duration", "timing", "tried")} if spoken else None)
 
     # -- changing
@@ -230,6 +230,12 @@ def create_app(worker: Worker | None = None) -> Flask:
         finally:
             writing.release()
         return jsonify(title=d["title"], text=write_script(d["scenes"]), claims=d["check_claims"], sources=d["sources"], writer=d["writer"])
+
+    @app.post("/api/own")
+    def own_file():
+        """One photo or video of your own, copied into the folder of this app. It is never sent anywhere."""
+        request.max_content_length = own.FILM + 1
+        return jsonify(own.keep(request.stream, request.args.get("name", ""), request.args.get("film") == "1"))
 
     @app.post("/api/chat/request")
     def chat_request():

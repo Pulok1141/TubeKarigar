@@ -352,11 +352,11 @@ def inspect(folder: Path, voice: dict, shots: list[dict], fmt: str, keys: list[s
     add("Captions", shown == covered, f"{covered} of {shown} words are highlighted on time")
     add("Letters", not look.missing, f"Every letter can be drawn in {look.font.family}" if not look.missing
         else f"No font on this computer has: {' '.join(look.missing[:12])}")
-    from .pictures import APART, CARTOON, MADE_WITH_AI, allowed
-    ids = [s["picture"]["id"] for s in shots]
+    from .pictures import APART, CARTOON, MADE_WITH_AI, YOURS, allowed
+    ids = [s["picture"]["id"] for s in shots if s["picture"]["licence"] != YOURS]  # your own files are shown as often as you wish
     close = any(x in ids[max(0, i - APART):i] for i, x in enumerate(ids))
-    add("No repeated picture", not close, f"{len(set(ids))} different pictures in {len(ids)} shots")
-    bad = [s for s in shots if not (s["picture"]["licence"] in ("Own work", MADE_WITH_AI, CARTOON) or (allowed(s["picture"]["licence"]) and s["picture"]["page"]))]
-    add("Licences", not bad, "Every picture has a free licence on record" if not bad else f"{len(bad)} pictures have no licence record")
+    add("No repeated picture", not close, f"{len(set(ids))} different pictures in {len(ids)} shots" if ids else "All of them are your own")
+    bad = [s for s in shots if not (s["picture"]["licence"] in ("Own work", MADE_WITH_AI, CARTOON, YOURS) or (allowed(s["picture"]["licence"]) and s["picture"]["page"]))]
+    add("Licences", not bad, "Every picture has a free licence on record" + (", or is your own" if len(ids) < len(shots) else "") if not bad else f"{len(bad)} pictures have no licence record")
     write_json(folder / "checks.json", out)
     return out

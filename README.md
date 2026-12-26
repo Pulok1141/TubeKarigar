@@ -30,7 +30,8 @@ Developer: **Mahmudul Hasan Pulok**
   Nothing goes up before you approve it, and a broken connection never sends a video twice. Set it up once, for free, on the Setup page.
 - **Telegram bot** for the Windows app (from version 0.2.0): send a topic from your phone, get the film back, and approve the upload with a button.
   It obeys only the phone you pair with a one-time code.
-- **Your own photos and videos** on the website. They never leave your phone or computer.
+- **Free moving clips** from Wikimedia Commons and NASA's archive with no key, and from Pixabay with a free key.
+- **Your own photos and videos**, on the website and in the Windows app. They never leave your phone or computer.
 - **Nine checks** on every video from the Windows app: size, length, black frames, silence, loudness, captions, letters, repeated pictures, licences.
 - **Stop and continue** at any time. Finished steps are kept.
 
@@ -56,6 +57,7 @@ User guide: [English](docs/guide.en.md) · [বাংলা](docs/guide.bn.md)
   On the website a key stays in your own browser and goes only to Google.
 - The website makes the video inside your browser. It needs a recent one: Chrome, Edge or Samsung Internet of the last few years, or Safari from iOS 16.4.
   Older phones cannot do it. Keep the page open while it works.
+- Clips are never taken from YouTube: its terms do not allow downloading other people's videos, also not the ones marked Creative Commons.
 - What is sent out: your text to the voice service, your topic to the writing service you added a key for, and search words to the photo sites.
   Google may use what is written on its free plan to improve its products.
 - Check facts yourself before you publish. The app lists the claims worth checking.

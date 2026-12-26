@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import fakes  # noqa: E402
-from tubekarigar import bot, clips, config, health, jobs, maker, net, painter, pictures, render, server, services, thumb, util, voice  # noqa: E402
+from tubekarigar import clips, net, painter, pictures, server, services, voice  # noqa: E402, F401
 
 
 @pytest.fixture(autouse=True)
@@ -25,8 +25,8 @@ def no_internet(monkeypatch):
 
 @pytest.fixture
 def data(tmp_path, monkeypatch):
-    for m in (util, bot, clips, config, health, jobs, maker, painter, pictures, render, server, thumb, voice):
-        if hasattr(m, "DATA"):
+    for name, m in list(sys.modules.items()):  # every part of the app, also one that is added later: a test never writes into the real folder
+        if name.startswith("tubekarigar") and hasattr(m, "DATA"):
             monkeypatch.setattr(m, "DATA", tmp_path / "data")
     monkeypatch.setattr(voice, "MODELS", tmp_path / "models")
     monkeypatch.setattr(net, "sleep", lambda s: None)

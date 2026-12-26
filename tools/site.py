@@ -43,6 +43,7 @@ def rules() -> dict:
         "languages": [[k, v.name, v.native, v.hello, v.right_to_left, v.spaces] for k, v in LANGUAGES.items()],
         "voices": [[k, v["name"], v["label"], v["language"]] for k, v in VOICES.items()],
         "also": ALSO, "shows": [[k, v] for k, v in maker.SHOWS.items()], "looks": [[k, *v] for k, v in painter.LOOKS.items()], "keyless": painter.KEYLESS, "madeWithAi": pictures.MADE_WITH_AI, "talk": sorted(clips._TALK), "land": sorted(clips._LAND), "fine": sorted(clips._FINE),
+        "space": sorted(clips._SPACE), "view": clips._VIEW.pattern, "chat": sorted(clips._CHAT), "others": clips._OTHERS.pattern,
         "kinds": [[k, name, how] for k, (name, how) in writer.KINDS.items()], "lengths": writer.LENGTHS, "chapter": writer.CHAPTER, "chatMost": writer.CHAT_MOST, "edition": EDITION,
         "prompts": prompts(), "free": pictures.FREE.pattern, "stops": text._STOPS, "pauses": text._PAUSES, "closes": text._CLOSES, "short": sorted(text._SHORT),
         "notPhoto": sorted(pictures._NOT_A_PHOTO), "heavy": sorted(pictures._HEAVY), "events": sorted(pictures._EVENTS), "places": sorted(pictures._PLACES),

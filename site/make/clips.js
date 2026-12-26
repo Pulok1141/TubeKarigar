@@ -1,4 +1,4 @@
-// Free moving clips from Wikimedia Commons, read by the visitor's own browser. The same rules as tubekarigar/clips.py.
+// Free moving clips from Wikimedia Commons and NASA, read by the visitor's own browser. The same rules as tubekarigar/clips.py.
 import { R } from "./text.js";
 import { COMMONS, FREE, GENERAL, HEAVY, EVENTS, alike, isGraphic, meets, minus, phrases, plain, ranked, said, wait, wiki, wordsOf } from "./pictures.js";
 const TALK = new Set(R.talk), LAND = new Set(R.land), FINE = new Set(R.fine), INFO = { prop: "videoinfo|categories", viprop: "url|size|mime|derivatives|extmetadata", cllimit: "max", clshow: "!hidden" };
@@ -68,6 +68,34 @@ export function search(query, tall, signal) {
   return kept.get(query);
 }
 
+const SPACE = new Set(R.space), CHAT = new Set(R.chat), VIEW = new RegExp(R.view, "i"), OTHERS = new RegExp(R.others, "i"), NASA = "https://images-assets.nasa.gov/";
+/** Is this film by NASA itself, a plain view, and about the search? */
+export function nasaView(d, query) {
+  const title = d.title || "", who = `${d.photographer || ""} ${d.secondary_creator || ""}`.trim();
+  return (!who || who.includes("NASA")) && !OTHERS.test(`${title} ${who} ${d.description || ""}`) && VIEW.test(title) && !meets(minus(said(title), said(query)), CHAT) && about(title, query);
+}
+
+const views = new Map();
+/** NASA's archive is asked only when a search is about its world. A shot reads just its seconds from the film. */
+export function nasa(m, query, signal) {
+  if (!meets(said(query), SPACE)) return Promise.resolve([]);
+  if (!views.has(query)) views.set(query, (async () => {
+    const address = (u) => encodeURI(decodeURI(u.replace(/^http:/, "https:"))), ask = async (u) => { const r = await fetch(u, { signal }); if (!r.ok) throw new Error("NASA's archive did not answer."); return r.json(); };
+    const d = await ask(`https://images-api.nasa.gov/search?${new URLSearchParams({ q: query.slice(0, 100), media_type: "video", page_size: 100 })}`), plainOnes = new Map();
+    for (const i of d.collection.items) if (nasaView(i.data[0], query) && !plainOnes.has(alike(i.data[0].title))) plainOnes.set(alike(i.data[0].title), i);
+    const out = await Promise.all([...plainOnes.values()].slice(0, 5).map(async (i) => {
+      try {
+        const files = (await ask(`https://images-api.nasa.gov/asset/${encodeURIComponent(i.data[0].nasa_id)}`)).collection.items.map((f) => address(f.href)), url = ["medium", "large"].map((s) => files.find((u) => u.startsWith(NASA) && u.endsWith(`~${s}.mp4`))).find(Boolean), { title, nasa_id: id, photographer: who = "" } = i.data[0];
+        const track = await new m.Input({ source: new m.UrlSource(url), formats: m.ALL_FORMATS }).getPrimaryVideoTrack(), seconds = await track.computeDuration();
+        if (Math.min(track.displayWidth, track.displayHeight) < 460 || seconds < 2.5 || seconds > (title.startsWith("Earth") ? 7200 : 900) || meets(minus(said(title), said(query)), TALK)) return null;
+        return { id: `nasa:${id}`, title, author: /NASA/.test(who) && who.length < 50 ? who : "NASA", licence: "Public domain", page: `https://images.nasa.gov/details/${encodeURIComponent(id)}`, url, width: track.displayWidth, height: track.displayHeight, seconds, inside: true };
+      } catch { signal?.throwIfAborted(); return null; }
+    }));
+    return out.filter(Boolean);
+  })().catch(() => { signal?.throwIfAborted(); views.delete(query); return []; }));
+  return views.get(query);
+}
+
 /** A title or a chart is even to the last dot. A bird in a plain sky is not. */
 function even(a) {
   let n = 0;
@@ -76,8 +104,8 @@ function even(a) {
 }
 
 /** Opens a clip and finds a calm stretch in it: no cut to another scene, not black, not a title card, really moving. */
-export async function open(m, blob, need, spot = 0, strict = true) {
-  const track = await new m.Input({ source: new m.BlobSource(blob), formats: m.ALL_FORMATS }).getPrimaryVideoTrack();
+export async function open(m, file, need, spot = 0, strict = true) {
+  const track = await new m.Input({ source: typeof file === "string" ? new m.UrlSource(file) : new m.BlobSource(file), formats: m.ALL_FORMATS }).getPrimaryVideoTrack();
   if (!track || !(await track.canDecode())) throw new Error("This browser cannot show this clip.");
   const first = Math.max(0, await track.getFirstTimestamp()), last = await track.computeDuration(), whole = last - first;
   if (whole < need * (strict ? 0.75 : 0.3)) throw new Error("The clip is too short.");
@@ -120,7 +148,12 @@ export async function find(m, scenes, shots, free, half, tall, tell, signal) {
     tell(half ? out.size : i, enough);
     const need = (shots[n].end - shots[n].start) / 30, scene = scenes[shots[n].scene], found = [];
     if (loaded > ALL || refused > 5) break;
-    for (const q of scene.search?.length ? scene.search : scene.spare || []) try { found.push(...await search(q, tall, signal)); } catch { signal?.throwIfAborted(); }
+    for (const q of scene.search?.length ? scene.search : scene.spare || []) {
+      const views = await nasa(m, q, signal);
+      let clips = [];
+      try { clips = await search(q, tall, signal); } catch { signal?.throwIfAborted(); }
+      for (let k = 0; k < Math.max(views.length, clips.length); k++) found.push(...[views[k], clips[k]].filter(Boolean));
+    }
     let left = 4;
     search: for (let spot = 0; spot < SPOTS.length; spot++) for (const r of found) {
       const key = `${r.id}@${spot}`, look = alike(r.title) || r.id;
@@ -128,7 +161,8 @@ export async function find(m, scenes, shots, free, half, tall, tell, signal) {
       tried.add(key);
       if (!left--) break search;
       try {
-        if (!files.has(r.id)) {
+        if (r.inside) { files.set(r.id, r.url); loaded += 5e6; }
+        else if (!files.has(r.id)) {
           const a = await fetch(r.url, { signal });
           if (!a.ok) { refused++; if (a.status === 429) await wait(4000, signal); throw new Error("not now"); }
           files.set(r.id, await a.blob());

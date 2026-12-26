@@ -23,7 +23,7 @@ MAX_BYTES = 40_000_000
 FREE = re.compile(r"^((CC0( 1\.0)?|Public domain|CC BY \d(\.\d)?)( [a-z]{2,4})?|Pixabay Content License|Pexels License)$", re.I)
 
 
-MADE_WITH_AI = "Made with AI"
+MADE_WITH_AI, YOURS = "Made with AI", "Your own"
 CARTOON, FLUENT = "Cartoon by TubeKarigar", "https://github.com/microsoft/fluentui-emoji"
 
 
@@ -470,6 +470,30 @@ def warm_up(scenes: list[dict], fmt: str, check) -> None:
                 log.info("early search: %s", e)
 
 
+def prepare(pics: Path, shot: dict, path: Path, rec: dict, h: str) -> dict:
+    """Copy one picture or clip into the folder of the video, with a small and a medium still of it."""
+    name, small, medium = f"{h}.jpg", f"{h}_s.jpg", f"{h}_m.jpg"  # small for the strip, medium for the phone on the page
+    more, shape = {}, None
+    if rec.get("clip"):  # the moving file, and one still from it for everything that does not move
+        if not (pics / f"{h}.mp4").exists():
+            write_atomic(pics / f"{h}.mp4", path.read_bytes())
+        if not (pics / name).exists():
+            middle = rec["from"] + (shot["end"] - shot["start"]) / 60 / rec["slow"]
+            run_ffmpeg(["-ss", f"{middle:.2f}", "-i", pics / f"{h}.mp4", "-frames:v", "1", "-q:v", "2", "-pix_fmt", "yuvj420p", "-update", "1", pics / name], timeout=60)
+        more, shape = {"clip": f"pictures/{h}.mp4", "from": rec["from"], "slow": rec["slow"]}, probe(pics / f"{h}.mp4")["video"]
+    elif not (pics / name).exists():
+        write_atomic(pics / name, path.read_bytes())
+    if not ((pics / small).exists() and (pics / medium).exists()):
+        run_ffmpeg(["-i", pics / name, "-filter_complex",
+                    "[0:v]split[a][b];[a]scale=-2:240[s];[b]scale=-2:'min(960,trunc(ih/2)*2)'[m]",
+                    "-map", "[s]", "-q:v", "4", "-frames:v", "1", "-update", "1", pics / small,
+                    "-map", "[m]", "-q:v", "4", "-frames:v", "1", "-update", "1", pics / medium], timeout=60)
+    v = shape or probe(pics / name)["video"]
+    return {**shot, **more, "file": f"pictures/{name}", "small": f"pictures/{small}", "medium": f"pictures/{medium}", "hash": h,
+            "size": [v["width"], v["height"]], "picture": {k: rec[k] for k in (
+                "id", "source", "title", "author", "licence", "licence_url", "page")}}
+
+
 def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check, tick, sources: list[dict] | None = None,
            ready: dict[int, tuple[Path, dict, str]] | None = None, note: str = "") -> list[dict]:
     """One different picture for every shot. Falls back to a drawn background, so this step cannot get stuck.
@@ -617,28 +641,7 @@ def choose(folder: Path, scenes: list[dict], shots: list[dict], fmt: str, check,
             found = (path, rec, file_digest(path))
         chosen.append((shot, *found))
 
-    def prepare(shot: dict, path: Path, rec: dict, h: str) -> dict:
-        name, small, medium = f"{h}.jpg", f"{h}_s.jpg", f"{h}_m.jpg"  # small for the strip, medium for the phone on the page
-        more, shape = {}, None
-        if rec.get("clip"):  # the moving file, and one still from it for everything that does not move
-            if not (pics / f"{h}.mp4").exists():
-                write_atomic(pics / f"{h}.mp4", path.read_bytes())
-            if not (pics / name).exists():
-                middle = rec["from"] + (shot["end"] - shot["start"]) / 60 / rec["slow"]
-                run_ffmpeg(["-ss", f"{middle:.2f}", "-i", pics / f"{h}.mp4", "-frames:v", "1", "-q:v", "2", "-pix_fmt", "yuvj420p", "-update", "1", pics / name], timeout=60)
-            more, shape = {"clip": f"pictures/{h}.mp4", "from": rec["from"], "slow": rec["slow"]}, probe(pics / f"{h}.mp4")["video"]
-        elif not (pics / name).exists():
-            write_atomic(pics / name, path.read_bytes())
-        if not ((pics / small).exists() and (pics / medium).exists()):
-            run_ffmpeg(["-i", pics / name, "-filter_complex",
-                        "[0:v]split[a][b];[a]scale=-2:240[s];[b]scale=-2:'min(960,trunc(ih/2)*2)'[m]",
-                        "-map", "[s]", "-q:v", "4", "-frames:v", "1", "-update", "1", pics / small,
-                        "-map", "[m]", "-q:v", "4", "-frames:v", "1", "-update", "1", pics / medium], timeout=60)
-        v = shape or probe(pics / name)["video"]
-        return {**shot, **more, "file": f"pictures/{name}", "small": f"pictures/{small}", "medium": f"pictures/{medium}", "hash": h,
-                "size": [v["width"], v["height"]], "picture": {k: rec[k] for k in (
-                    "id", "source", "title", "author", "licence", "licence_url", "page")}}
-    result = side_by_side([partial(prepare, *c) for c in chosen], 4, check)
+    result = side_by_side([partial(prepare, pics, *c) for c in chosen], 4, check)
     count = {"clips": sum("clip" in s for s in result), "ai": sum(s["picture"]["licence"] == MADE_WITH_AI for s in result)}
     write_json(folder / "pictures.json", {"shots": result, "drawn": n_drawn, "trouble": trouble, **count})
     write_atomic(folder / "credits.txt", credits(result, sources))
@@ -656,11 +659,11 @@ def credits(shots: list[dict], sources: list[dict] | None = None) -> str:
         if p["licence"] == CARTOON:
             painters.add(CARTOON)
             continue
-        if (what := p["page"] or p["id"]) in seen or p["licence"] == "Own work":
+        if (what := p["page"] or p["id"]) in seen or p["licence"] in ("Own work", YOURS):
             continue
         seen.add(what)
         out.append(f"“{p['title']}” by {p['author']} ({p['licence']}) {p['page']}".strip())
-    text = ("Pictures:\n" + "\n".join(out) + "\n") if out else "" if painters else "All backgrounds were drawn by TubeKarigar.\n"
+    text = ("Pictures:\n" + "\n".join(out) + "\n") if out else "" if painters or any(s["picture"]["licence"] == YOURS for s in shots) else "All backgrounds were drawn by TubeKarigar.\n"
     if CARTOON in painters:
         painters.remove(CARTOON)
         text += f"Cartoon drawings: Microsoft Fluent Emoji (MIT licence), {FLUENT}\n"

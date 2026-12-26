@@ -120,6 +120,8 @@ Model names retire often: ask each provider for its list instead of hard-coding 
 
 - A licence record for every picture and track: source, author, licence, link. Credits go into the description.
 - From Openverse and Wikimedia: only CC0, public domain and CC BY.
+- From NASA's archive: only NASA's own films with plain views. No interviews, no recognisable people as the subject, nothing with another maker's copyright.
+- Nothing is downloaded from YouTube. Its terms forbid it, also for videos marked Creative Commons.
 - Charts, logos and photos of political events come last, and general words (“ceremony”, “people”) are never searched alone.
 - `containsSyntheticMedia` is set when realistic AI pictures are used, with a switch.
 - Warn above 25% repeated phrases against older scripts.
@@ -162,7 +164,7 @@ The order (December 2026): reach the first real private upload soon, and postpon
 | **3** YouTube | Connect, **private upload after approval**, title, description, subtitles, thumbnail, **login-expiry warning** with one-click reconnect, upload pack for manual upload, privacy policy page | built and tested with a stand-in for Google; the first real upload and the privacy page are open |
 | **4** Easy to install | **One-click Windows installer** (done), **backup and restore**, safe updates | started |
 | **5** Voice without one weak point | Gemini's voice, an offline English voice, **your own recording line by line**, voice comparison | pronunciation list and polish done |
-| **6** Your own touch | Own clips and photos, change one picture, script editor with versions, spelling check, your own angle, **picture match check**, video clips, licensed music, reuse ledger | |
+| **6** Your own touch | Own clips and photos (done), change one picture, script editor with versions, spelling check, your own angle, **picture match check**, video clips, licensed music, reuse ledger | |
 | **7** Phone | Telegram control and approval, daily schedule, content calendar, topic queue | the bot is built and tested with a stand-in for Telegram; schedule, calendar and queue are open |
 
 ## Saved ideas, for later

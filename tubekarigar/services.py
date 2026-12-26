@@ -29,6 +29,8 @@ BASE = {
     "commons": "https://commons.wikimedia.org",
     "wikipedia": "https://{language}.wikipedia.org",
     "pollinations": "https://image.pollinations.ai",
+    "nasa": "https://images-api.nasa.gov",
+    "nasa_files": "https://images-assets.nasa.gov",
     "anthropic": "https://api.anthropic.com",
     "openai": "https://api.openai.com",
 }

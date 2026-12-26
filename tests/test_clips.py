@@ -70,12 +70,37 @@ ABOUT = [("Istanbul tram", "De Wand tram", False), ("Istanbul tram", "Nostalgic 
          ("bees", "Bee on a flower", True), ("Dhaka", "Street in Dhaka", True), ("Coffee beans", "Roasting coffee", True), ("old city", "City at night", False), ("নদী", "নদী ও নৌকা", True)]
 
 
+NASA = [({"title": "ISS Views of Hurricane Dorian - September 2, 2019", "description": "Cameras outside the station"}, "hurricane", True),
+        ({"title": "Earth from Space in 4K – Expedition 65 Edition"}, "Earth from space", True),
+        ({"title": "Full Moon Rising Over Launch Pad 39B", "photographer": "NASA/Somebody"}, "moon", True),
+        ({"title": "Moon views", "photographer": "Rocket Lab"}, "moon", False),                                   # another maker
+        ({"title": "Moon views", "secondary_creator": "Somebody Else"}, "moon", False),
+        ({"title": "Moon views", "description": "Footage courtesy of a film studio"}, "moon", False),              # somebody's copyright
+        ({"title": "Moon views", "description": "Image credit: ESA"}, "moon", False),
+        ({"title": "Moon views", "description": "Image credit: NASA"}, "moon", True),
+        ({"title": "Rocket-Lovers Watch OSIRIS-REx Launch"}, "rocket launch", False),                              # a report with interviews
+        ({"title": "Mars 2020 Perseverance Landing Coverage with Views"}, "Mars", False),
+        ({"title": "How Astronauts Get Views of the Moon"}, "moon", False),
+        ({"title": "Moon timelapse"}, "Jupiter", False)]
+
+
+def test_a_film_by_nasa_is_found_and_cut(fake, data):
+    found = clips.nasa("Earth from space", False)
+    assert [(r["title"], r["author"], r["licence"], r["page"]) for r in found] == [("Earth Views from the Station", "NASA", "Public domain", "https://images.nasa.gov/details/film%200")]
+    assert found[0]["url"].endswith("/film%200~large.mp4") and clips.fits(found[0], set()) and found[0]["height"] == 480
+    path, _, have = clips.cut(found[0], 3)
+    assert path.exists() and have >= 3
+    asked = len(fake.hits)
+    assert clips.nasa("coffee beans", False) == [] and len(fake.hits) == asked  # nothing to do with space: it is not even asked
+
+
 def test_the_website_uses_the_same_rules_for_clips():
     spreads = [[5, 8], [40, 8], [9, 8], [8, 8]]
     scenes = [[{"say": "It walked home. Nobody saw it!", "search": [], "spare": ["Robot"]}, "A red robot"], [{"say": "x", "search": ["red robot", "a red robot at night"], "spare": []}, "A red robot"],
               [{"say": "একটি রোবট হাঁটে।", "search": [], "spare": ["Robot"]}, ""], [{"say": "Hi there.", "search": [], "spare": []}, "Hi there"]]
-    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_clips.mjs")], input=json.dumps({"titles": [[t, q] for q, t, _ in ABOUT], "spreads": spreads, "scenes": scenes}).encode(), capture_output=True, check=True, timeout=60).stdout)
+    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_clips.mjs")], input=json.dumps({"titles": [[t, q] for q, t, _ in ABOUT], "spreads": spreads, "scenes": scenes, "nasa": [[d, q] for d, q, _ in NASA]}).encode(), capture_output=True, check=True, timeout=60).stdout)
     assert out["about"] == [fits for _, _, fits in ABOUT]
+    assert out["nasa"] == [fits for _, _, fits in NASA] == [clips.nasa_view(d, q) for d, q, _ in NASA]
     assert out["spread"] == [painter.spread(*s) for s in spreads]
     assert out["simply"] == [painter._simply(s, about, "") for s, about in scenes]
     assert out["simply"][0] == ["A red robot: It walked home.", "A red robot: Nobody saw it!"] and out["simply"][2] == ["Robot"] and out["simply"][3] == ["Hi there."]

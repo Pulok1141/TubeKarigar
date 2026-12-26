@@ -94,7 +94,7 @@ const STEPS = [["script", "Script"], ["voice", "Voice"], ["pictures", "Pictures"
 const DOING = { script: "Preparing the script", voice: "Recording the voice", pictures: "Finding pictures", render: "Making the video" };
 
 /** What is typed in the form. It is kept in this browser, so a closed tab never loses a script. */
-const blank = { mode: "", topic: "", kind: "explain", short: 45, long: 240, title: "", text: "", pictures: "", format: "short", language: "", voice: "", claims: [], sources: [], facts: [], chat: null, show: "photos", look: "photo", wishes: "" };
+const blank = { mode: "", topic: "", kind: "explain", short: 45, long: 240, title: "", text: "", pictures: "", format: "short", language: "", voice: "", claims: [], sources: [], facts: [], chat: null, own: [], show: "photos", look: "photo", wishes: "" };
 const F = { ...blank };
 try { Object.assign(F, JSON.parse(localStorage.getItem("draft") || "{}")); } catch { /* private window */ }
 const keep = () => { try { localStorage.setItem("draft", JSON.stringify(F)); } catch { /* private window */ } };
@@ -110,7 +110,7 @@ function studio() {
   Loom.busy(Boolean(active(job)));
   if (!job) {
     settle();
-    draw($("#now"), "now", ["new", F.mode, F.language, F.format, F.show, S.state.writers.length > 0, S.state.painter, S.state.clip_keys, S.state.offline.ready, S.fresh], newVideo);
+    draw($("#now"), "now", ["new", F.mode, F.language, F.format, F.show, S.state.writers.length > 0, S.state.painter, S.state.clip_keys, S.state.offline.ready, S.fresh, F.own.map((o) => o.file)], newVideo);
   } else if (job.ready) {
     draw($("#now"), "now", ["done", job.id, job.finished, job.checks, job.shots.length], () => finished(job));
     patchPublish(job);
@@ -162,7 +162,7 @@ function newVideo() {
   const tally = el("p", { class: "soft small num", id: "tally" });
   const count = () => { tally.textContent = howLong(); };
 
-  const send = () => ({ mode: F.mode, format: F.format, voice: F.voice, topic: F.topic, kind: F.kind, seconds: F[F.format], title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes });
+  const send = () => ({ mode: F.mode, format: F.format, voice: F.voice, topic: F.topic, kind: F.kind, seconds: F[F.format], title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes, own: F.own });
   const go = el("button", { class: "go", type: "submit" }, "Make the video");
   const read = topic && can && F[F.format] <= 360 ? el("button", { type: "button", onclick: () => act(read, async () => written(await api("/api/script", send())), "Writing, up to a minute…") }, "Show me the script first") : null;  // a long script is written while its video is made
 
@@ -200,6 +200,9 @@ function newVideo() {
         catch (x) { toast(x.shown ? x.message : "TubeKarigar is not answering."); }
       } }));
 
+  const files = el("input", { type: "file", id: "own-files", accept: "image/*,video/*,.mkv", multiple: true, class: "sr", tabIndex: -1, onchange: () => act(mine, () => takeFiles([...files.files].slice(0, 200), mine)) });
+  const mine = el("button", { type: "button", id: "own", onclick: () => files.click() }, F.own.length ? "Choose other files" : "Use my own photos or videos");
+
   count();
   const enter = entrance("new");
   const listen = el("button", { type: "button", id: "listen", onclick: () => hear(listen) }, "Listen");
@@ -231,13 +234,41 @@ function newVideo() {
       F.show === "ai" ? el("div", { class: "choices" }, pickOne("Look of the pictures", S.choices.looks.map((l) => [l.id, l.name]), F.look, (v) => set({ look: v }), { id: "look" })) : null,
       F.show === "ai" && !topic && can ? wishes("What the pictures should be like", "Optional: the hero is a small red robot, always at night, rainy streets") : null,
       F.show === "ai" && !S.state.painter ? el("p", { class: "hint" }, `Without a key, an AI makes ${S.choices.keyless} pictures for one video, about one a minute, with the small mark of pollinations.ai. Its rules ask you to check the licence before you earn money with them. With `, el("a", { href: "#setup" }, "a free Cloudflare key"), " there is no mark, every shot gets its own picture, and they may be used commercially.") : null,
-      (F.show === "clips" || F.show === "mixed") && !S.state.clip_keys ? el("p", { class: "hint" }, "Without a key, clips come from Wikimedia Commons, which has few of them. Where none fits, a photo is shown. ", el("a", { href: "#setup" }, "A free Pixabay key"), " adds a great many.") : null,
+      (F.show === "clips" || F.show === "mixed") && !S.state.clip_keys ? el("p", { class: "hint" }, "Without a key, clips come from Wikimedia Commons and NASA, which have few of them. Where none fits, a photo is shown. ", el("a", { href: "#setup" }, "A free Pixabay key"), " adds a great many.") : null,
       F.show === "cartoon" ? el("p", { class: "hint" }, "Drawn and moved by TubeKarigar itself, without a key. Each drawing pops in when its word is spoken.") : null,
+      el("div", { class: "mine" }, el("div", { class: "actions" }, mine, F.own.length ? el("button", { type: "button", onclick: () => { set({ own: [] }); redraw("#own"); } }, "Remove them") : null, files),
+        F.own.length ? el("p", { class: "soft small", id: "own-list" }, `${F.own.length === 1 ? "1 file of yours" : `${F.own.length} files of yours`}, shown first and in this order: ${F.own.slice(0, 6).map((o) => o.name).join(", ")}${F.own.length > 6 ? "…" : ""}. A video plays on from shot to shot, without its sound.`) : null),
       names,
       topic && !can ? el("p", { class: "hint" }, "Two free ways to get the script. ", el("a", { href: "#setup" }, "Add a free writing key once"), " (two minutes, no bank card), and every video needs one press. Or let your own chat write it:")
         : el("div", { class: "actions" }, go, read),
       topic ? chat() : null)),
     el("div", { class: `phone ${enter && "arrive"}`, id: "preview" }, sample(F.language, F.mode === "topic" ? F.topic : F.text || F.title)));
+}
+
+/** Your own photos, turned upright and without the place where they were taken, and videos as they are. They are copied into the folder of this app. */
+async function takeFiles(chosen, button) {
+  const good = [], lost = [];
+  for (const [n, f] of chosen.entries()) {
+    button.textContent = `Copying file ${n + 1} of ${chosen.length}…`;
+    const film = f.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name);
+    try {
+      let body = f;
+      if (!film) {
+        const image = await createImageBitmap(f, { imageOrientation: "from-image" }), k = Math.min(1, 3840 / Math.max(image.width, image.height)), c = el("canvas", { width: Math.round(image.width * k), height: Math.round(image.height * k) }), x = c.getContext("2d");
+        x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(image, 0, 0, c.width, c.height);
+        image.close();
+        body = await new Promise((ok) => { c.toBlob(ok, "image/jpeg", 0.93); });
+      }
+      const r = await fetch(`/api/own?${new URLSearchParams({ name: f.name, film: film ? 1 : 0 })}`, { method: "POST", headers: { "X-TubeKarigar": "1", "Content-Type": "application/octet-stream" }, body });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) good.push(d); else lost.push(d.error || `“${f.name}” could not be copied.`);
+    } catch (e) { lost.push(e instanceof TypeError ? `“${f.name}” could not be copied. Is the window of TubeKarigar still open?` : `“${f.name}” is not a photo that can be opened here.`); }
+  }
+  if (good.length) set({ own: good });
+  studio();
+  $("#own").focus({ preventScroll: true });
+  if (lost.length) problem($("#own"), lost.length === 1 ? lost[0] : `${lost.length} files could not be used. ${lost[0]}`);
 }
 
 /** Roughly how long the text takes to say. */
@@ -296,7 +327,7 @@ function preview() {
 
 /** Put a finished video's words back into the form, to change them and make it again. */
 function reuse(job) {
-  set({ mode: "words", title: job.title, text: job.text, claims: job.claims, sources: job.sources, pictures: "", language: job.language, format: job.format, voice: "" });
+  set({ mode: "words", title: job.title, text: job.text, claims: job.claims, sources: job.sources, own: job.own || [], pictures: "", language: job.language, format: job.format, voice: "" });
   S.fresh = Date.now();
   openJob(null);
 }

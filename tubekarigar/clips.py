@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import threading
 import time
 import unicodedata
@@ -9,6 +10,7 @@ from contextlib import nullcontext
 from functools import partial
 from itertools import zip_longest
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 
@@ -184,7 +186,59 @@ def pexels(query: str, tall: bool) -> list[dict]:
     return _cached("clips-pexels-1", query, tall, fetch) if config.keys("pexels") else []
 
 
-SOURCES = [("Pixabay", pixabay), ("Pexels", pexels), ("Wikimedia Commons", commons)]
+# NASA's archive needs no key, and NASA's own films are free of copyright. It is asked only when a search is about its world,
+# and only films by NASA itself that show a plain view are taken: no other maker, no briefings, no people with something to say.
+_SPACE = set("""space rocket rockets launch launchpad nasa moon lunar mars martian planet planets earth sun solar eclipse saturn jupiter venus mercury neptune uranus pluto asteroid comet meteor galaxy galaxies nebula
+stars universe cosmos cosmic telescope hubble webb astronaut astronauts cosmonaut spacecraft spaceship satellite orbit spacewalk shuttle apollo artemis orion rover perseverance curiosity ingenuity voyager iss
+hurricane hurricanes typhoon typhoons cyclone cyclones aurora auroras lightning""".split())
+_VIEW = re.compile(r"b-?\s?roll|\bviews?\b|time-?\s?lapse|\bsped up\b|fly-?\s?(?:over|around)|footage|\b4k\b|on-?board camera|\brising\b|\bsets\b|\bcaptured?s?\b", re.I)
+_CHAT = set("""week briefing briefings coverage commentary tip tips share shares candidate candidates report episode select selects announce announces how what why who when benefit benefits pandemic name names naming
+reveal explain explains recap overview expert ask asked meet career intern interns student students challenge contest celebrate celebrates anniversary mission video file approaches getting selfie ask viewing safely promo official live hosts en de del la""".split())
+_OTHERS = re.compile(r"©|\(c\)|copyright|courtesy|licen[sc]ed|getty|shutterstock|pond5|artbeats|istock|storyblocks|permission|credits?:(?!\s*nasa)|(?:footage|video|images?) (?:by|from|provided by) (?!nasa|the (?:international )?space station|orion|space)", re.I)
+
+
+def nasa_view(d: dict, query: str) -> bool:
+    """Is this film by NASA itself, a plain view, and about the search?"""
+    title, who = d.get("title") or "", f"{d.get('photographer') or ''} {d.get('secondary_creator') or ''}".strip()
+    return bool((not who or "NASA" in who) and not _OTHERS.search(f"{title} {who} {d.get('description') or ''}") and _VIEW.search(title) and not _said(title) & _CHAT - _said(query) and about(title, query))
+
+
+def _nasa_file(address: str) -> str:
+    """The archive writes its addresses with blanks in them, and without https."""
+    return quote(re.sub(r"^https?://images-assets\.nasa\.gov", BASE["nasa_files"], address), safe=":/~%")
+
+
+def nasa(query: str, tall: bool) -> list[dict]:
+    def look(d: dict, href: str) -> dict | None:
+        files = [_nasa_file(u) for u in get("NASA", href, trip=False).json() if isinstance(u, str)]
+        url = next((u for size in ("large", "medium", "orig") for u in files if u.endswith(f"~{size}.mp4") and u.startswith(BASE["nasa_files"] + "/")), None)
+        v = probe(url) if url else {"video": None}
+        if not v["video"] or (v["duration"] or 0) > (4 * LONGEST if d["title"].startswith("Earth") else 900):  # a long one is a broadcast, with title cards and guests
+            return None
+        who = _plain(d.get("photographer"))
+        return {"id": f"nasa:{digest(d['nasa_id'])}", "source": "NASA", "title": _plain(d["title"]), "author": who if "NASA" in who and len(who) < 50 else "NASA", "licence": "Public domain",
+                "licence_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/", "page": f"https://images.nasa.gov/details/{quote(d['nasa_id'], safe='')}", "url": url,
+                "width": v["video"]["width"], "height": v["video"]["height"], "seconds": v["duration"] or 0, "whole": False, "long": True}
+
+    def fetch():
+        found = get("NASA", f"{BASE['nasa']}/search", params={"q": query[:100], "media_type": "video", "page_size": 100}, timeout=(8, 25)).json()["collection"]["items"]
+        plain, titles = [], set()
+        for i in found:
+            d = i["data"][0]
+            if nasa_view(d, query) and (look_alike := alike(d["title"])) not in titles:
+                titles.add(look_alike)
+                plain.append((d, _nasa_file(i["href"])))
+
+        def one(d, href):
+            try:
+                return look(d, href) if href.startswith(BASE["nasa_files"] + "/") else None
+            except (Problem, ValueError, subprocess.TimeoutExpired) as e:
+                log.info("NASA clip %s: %s", d.get("nasa_id"), type(e).__name__)
+        return [r for r in side_by_side([partial(one, *p) for p in plain[:6]], 3) if r]
+    return _cached("clips-nasa-3", query, tall, fetch) if _said(query) & _SPACE else []
+
+
+SOURCES = [("Pixabay", pixabay), ("Pexels", pexels), ("NASA", nasa), ("Wikimedia Commons", commons)]
 
 
 # ---------------------------------------------------------------- cutting
@@ -289,18 +343,18 @@ def cut(rec: dict, need: float) -> tuple[Path, float, float]:
 # ---------------------------------------------------------------- which clip for which shot
 
 def fits(rec: dict, asked: set[str]) -> bool:
-    return (allowed(rec["licence"]) and min(rec["width"], rec["height"]) >= 460 and 2.5 <= rec["seconds"] <= LONGEST
+    return (allowed(rec["licence"]) and min(rec["width"], rec["height"]) >= 460 and 2.5 <= rec["seconds"] <= LONGEST * (4 if rec.get("long") else 1)
             and not _said(rec["title"]) & (_TALK | _HEAVY | _EVENTS) - asked and not _said(rec.get("albums", "")) & (_TALK - _FINE) - asked)
 
 
-def order(many: int, half: bool) -> tuple[list[int], int]:
+def order(free: list[int], half: bool) -> tuple[list[int], int]:
     """Which shots are asked first, and how many clips are enough. Half: every other shot, and the ones between only when those find nothing."""
-    return ([*range(0, many, 2), *range(1, many, 2)], (many + 1) // 2) if half else (list(range(many)), many)
+    return ([*free[::2], *free[1::2]], (len(free) + 1) // 2) if half else (free, len(free))
 
 
-def find(scenes: list[dict], shots: list[dict], half: bool, fmt: str, check, tick) -> dict[int, tuple[Path, dict, str]]:
-    """A clip for each shot, or for half of them, where one fits. The others are left out and get a photo."""
-    wanted, enough = order(len(shots), half)
+def find(scenes: list[dict], shots: list[dict], half: bool, fmt: str, check, tick, taken=()) -> dict[int, tuple[Path, dict, str]]:
+    """A clip for each shot, or for half of them, where one fits. The others are left out and get a photo. taken: shots that already have a picture."""
+    wanted, enough = order([n for n in range(len(shots)) if n not in taken], half)
     tall = fmt == "short"
     net.patience.check = check
     searches = list(dict.fromkeys(q for s in scenes for q in s.get("search") or s.get("spare") or []))

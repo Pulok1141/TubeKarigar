@@ -338,3 +338,5 @@ aside .actions { margin-top: 16px; }
 .chat-back { display: grid; gap: 10px; width: 100%; justify-items: start; }
 .chat-back textarea { min-height: 62px; width: 100%; }
 .chat p.chat-says { margin-top: 12px; width: 100%; padding: 11px 14px; border-radius: 13px; color: var(--ink); background: color-mix(in srgb, var(--lit) 24%, transparent); }
+.mine { display: grid; gap: 10px; }
+.mine > * { margin: 0; }

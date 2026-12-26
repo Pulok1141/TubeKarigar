@@ -5,7 +5,7 @@ import shutil
 import threading
 from pathlib import Path
 
-from . import cartoon, clips, config, health, painter, pictures, render, voice, writer
+from . import cartoon, clips, config, health, own, painter, pictures, render, voice, writer
 from .captions import plan_shots
 from .jobs import Job, list_jobs
 from .text import MOST_LETTERS, nfc, parse_script, split_sentences, tidy
@@ -88,7 +88,7 @@ def order(worker, b: dict) -> Job:
     """Start one video, asked for on the page or in the paired chat."""
     fmt, wanted, mode = chosen(b)
     language = voice.VOICES[wanted]["language"]
-    options = {**(topic_options(b, fmt) if mode == "topic" else words_options(b, language)), **look_options(b)}
+    options = {**(topic_options(b, fmt) if mode == "topic" else words_options(b, language)), **look_options(b), "own": own.chosen(b.get("own"))}
     if health.disk()["free"] < health.NONE * 1e9:
         raise Problem("There is too little disk space to make a video. Free up some space, or press “Clean up” under Setup.")
     with _ordering:  # two quick clicks, or two open tabs, still make one video
@@ -108,7 +108,7 @@ def own_words(options: dict, language: str, check) -> dict:
         wished = [e for w in wished for e in ([w] if w.isascii() else pictures.articles(w, language)[:1] or [w])]
     bare = [s for s in scenes if not s["search"]]
     found: list[list[str]] = []
-    if bare and writer.ready():
+    if bare and writer.ready() and not options.get("own"):  # where nothing was asked for, your own files are shown
         try:
             found = writer.picture_words(bare, options["title"], check)
         except Problem as e:
@@ -175,7 +175,8 @@ def _make(job: Job, check, over: threading.Event) -> None:
             raise Problem("The video has ended.")
     show, look, wishes = options.get("show", "photos"), options.get("look", "photo"), options.get("wishes", "")
     early = threading.Thread(target=_quietly, args=(pictures.warm_up, scenes, fmt, still_wanted), name="early-search", daemon=True)
-    if job.state["steps"]["pictures"]["status"] != "done" and show in ("photos", "mixed"):
+    files = options.get("own") or []
+    if job.state["steps"]["pictures"]["status"] != "done" and show in ("photos", "mixed") and not files:
         early.start()
     job.step("voice", [says, language, fmt, options.get("voice"), voice.own_words(language)], ["voice.wav", "voice.json"], speak)
     check()
@@ -188,19 +189,22 @@ def _make(job: Job, check, over: threading.Event) -> None:
         early.join(0.25)
 
     def find():
+        mine, note = own.place(files, scenes, shots, show == "cartoon", check, tick("pictures")), ""
         if show == "cartoon":
-            r = cartoon.find(folder, scenes, spoken, shots, fmt, script["title"], script.get("sources"), check, tick("pictures"))
-            return f"{len(r)} cartoon scene{'s' if len(r) != 1 else ''}"
-        ready, note = {}, ""
+            r = cartoon.find(folder, scenes, spoken, shots, fmt, script["title"], script.get("sources"), check, tick("pictures"), mine)
+            return (f"{len(mine)} of your own, " if mine else "") + f"{len(r) - len(mine)} cartoon scene{'s' if len(r) - len(mine) != 1 else ''}"
+        ready = {}
         if show in ("clips", "mixed"):
-            ready = clips.find(scenes, shots, show == "mixed", fmt, check, tick("pictures"))
+            ready = clips.find(scenes, shots, show == "mixed", fmt, check, tick("pictures"), mine)
         elif show == "ai":
-            ready, note = painter.find(scenes, shots, script["title"], look, wishes, fmt, check, tick("pictures"))
-        r = pictures.choose(folder, scenes, shots, fmt, check, tick("pictures"), script.get("sources"), ready, note)
-        n, moving, ai = (sum(1 for s in r if test(s)) for test in (lambda s: s["picture"]["licence"] == "Own work", lambda s: "clip" in s, lambda s: s["picture"]["licence"] == pictures.MADE_WITH_AI))
-        parts = [(moving, "moving clip"), (ai, "AI picture"), (len(r) - n - moving - ai, "photo"), (n, "drawn background")]
+            ready, note = painter.find(scenes, shots, script["title"], look, wishes, fmt, check, tick("pictures"), mine)
+        r = pictures.choose(folder, scenes, shots, fmt, check, tick("pictures"), script.get("sources"), {**ready, **mine}, note)
+        found = [s for s in r if s["picture"]["licence"] != pictures.YOURS]
+        n, moving, ai = (sum(1 for s in found if test(s)) for test in (lambda s: s["picture"]["licence"] == "Own work", lambda s: "clip" in s, lambda s: s["picture"]["licence"] == pictures.MADE_WITH_AI))
+        parts = [(len(r) - len(found), "own picture"), (moving, "moving clip"), (ai, "AI picture"), (len(found) - n - moving - ai, "photo"), (n, "drawn background")]
         return ", ".join(f"{k} {what}{'s' if k != 1 else ''}" for k, what in parts if k)
     how = [] if show == "photos" else [show, *([look, wishes, painter.ready()] if show == "ai" else [cartoon.VERSION, spoken["scenes"], script["title"]] if show == "cartoon" else [])]
+    how += [[o["file"] for o in files]] if files else []
     job.step("pictures", [shots, [[s.get("search"), s.get("spare")] for s in scenes], fmt, *how], ["pictures.json", "credits.txt"], find)
     check()
     chosen = read_json(folder / "pictures.json")["shots"]

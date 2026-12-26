@@ -36,6 +36,19 @@ The boats leave at dawn. By noon the market is full.
 - `[ … ]` says which pictures to show from here on.
 - `# …` shows these words at the top of the screen.
 
+### Your own photos and videos
+
+Press **Use my own photos or videos** and choose up to 200 files. They are shown first, in the order you chose them, and a video plays on from shot to shot, without its sound.
+Where you name pictures with `[ … ]`, free ones follow after yours. Without names, your own files fill the whole video. In the Windows app they stay on your PC, on the website in your browser.
+
+### Moving clips
+
+**Moving clips** come from Pixabay (with your free key), Wikimedia Commons and, for space, the Earth, storms and rockets, from NASA's archive. The last two need no key.
+Where no free clip fits, a photo is shown that moves slowly.
+
+Can the app take clips from YouTube? No. YouTube's terms do not allow downloading other people's videos, also not the ones marked “Creative Commons”, unless YouTube itself offers the download. A copy could cost you your channel.
+Your own videos are fine: use the file from your phone or computer. Many Creative Commons films are also kept on Wikimedia Commons with a checked licence, and there the app does find them.
+
 ## 3. Videos about any topic
 
 There are two free ways. With a free key, every script needs one press. With your own chat, you need no key at all.
