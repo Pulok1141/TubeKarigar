@@ -126,9 +126,7 @@ function studio() {
 function settle() {
   const known = (id) => S.choices.languages.some((l) => l.id === id);
   if (!known(F.language)) {
-    const here = navigator.languages.map((l) => l.toLowerCase().split("-")[0]).map((l) => (l === "no" || l === "nn" ? "nb" : l === "tl" ? "fil" : l));
-    const local = Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Dhaka" ? "bn" : null;
-    F.language = [S.state.settings.video_language, local, ...here, "en"].find(known);
+    F.language = [S.state.settings.video_language, ...homes(), "en"].find(known);
   }
   if (!voicesOf(F.language).some((v) => v.id === F.voice)) F.voice = S.state.settings.voices[F.language] || voicesOf(F.language)[0].id;
   F.mode ||= S.state.writers.length ? "topic" : "words";
@@ -332,6 +330,18 @@ function reuse(job) {
   openJob(null);
 }
 
+/** The language that is offered first for a second version: the last one, one of this computer, or a widely spoken one. */
+const homes = () => [Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Dhaka" ? "bn" : null, ...navigator.languages.map((l) => l.toLowerCase().split("-")[0]).map((l) => (l === "no" || l === "nn" ? "nb" : l === "tl" ? "fil" : l))];
+const elsewhere = (job) => [S.elsewhere, ...homes(), "en", "es", "hi"].find((l) => l && l !== job.language && voicesOf(l).length);
+function again(job) {
+  const make = async (what) => { S.open = (await api(`/api/jobs/${job.id}/version`, what)).id; await refresh(); scrollTo({ top: 0 }); };
+  const voice = (l) => { S.elsewhere = l; return S.state.settings.voices[l] || voicesOf(l).find((v) => !v.offline).id; };
+  return onceMore({ tall: job.format === "short", seconds: (job.voice || {}).duration || 0, value: elsewhere(job), can: S.state.writers.length > 0,
+    languages: languageEntries(S.choices.languages, S.choices.voices).filter((l) => l.value !== job.language),
+    shape: () => make({ format: job.format === "short" ? "long" : "short" }), translate: (l) => make({ voice: voice(l) }),
+    request: async (l) => (await api(`/api/jobs/${job.id}/translation`, { voice: voice(l) })).request, answer: (l, text) => make({ voice: voice(l), answer: text }) });
+}
+
 function reel(job, onpick) {
   const total = job.shots.reduce((a, s) => a + s.end - s.start, 0) || 1;
   return el("div", { class: "reel", role: "group", "aria-label": "Shots" }, job.shots.map((s, i) => el("button", {
@@ -358,7 +368,7 @@ function working(job) {
 function note(job, name, st) {
   const p = job.progress;
   if (st.status === "running" && p && p.step === name) {
-    if (name === "script") return { facts: "Looking up facts", writing: "Writing", review: "Checking every sentence" }[p.text] || "";
+    if (name === "script") return { translating: p.total > 1 ? `Translating, ${p.done + 1} of ${p.total}` : "Translating", facts: "Looking up facts", writing: "Writing", review: "Checking every sentence" }[p.text] || "";
     if (name === "voice") return `Sentence ${Math.min(p.done + 1, p.total || 1)} of ${p.total || "…"}, ${p.text}`;
     if (name === "pictures" && p.text === "ideas") return "Thinking of pictures";
     if (name === "pictures" && p.text === "clips") return p.done ? `Clip ${Math.min(p.done, p.total)} of ${p.total}` : "Searching for clips";
@@ -453,7 +463,8 @@ function finished(job) {
         job.claims.length ? el("div", { class: "next" }, el("h3", {}, "Facts to check yourself"),
           el("ul", { lang: job.language, dir: "auto" }, job.claims.map((c) => el("li", {}, c)))) : null,
         el("div", { class: "actions" }, el("button", { type: "button", onclick: () => { set({ topic: "", title: "", text: "", pictures: "", claims: [], sources: [] }); S.fresh = Date.now(); openJob(null); } }, "Make another"),
-          job.text ? el("button", { type: "button", onclick: () => reuse(job) }, "Change the words") : null)),
+          job.text ? el("button", { type: "button", onclick: () => reuse(job) }, "Change the words") : null),
+        again(job)),
       el("div", { class: `phone ${job.format === "long" ? "flat" : ""}` }, video)),
     el("div", {}, strip, el("div", { class: "reel-note" }, where)),
     el("section", { class: "publish", id: "publish", "aria-label": "Put it on YouTube" }),

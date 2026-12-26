@@ -2,8 +2,9 @@
 /* “Write it with my own ChatGPT, Claude or Gemini”: copy the request, send it in your chat, paste the answer back.
    No key, and nothing to pay here. Both editions use this file.
    request: () => a promise of the text to send. answer: (text) => a promise; it fails with a sentence that says what to do.
-   limit: a sentence when a chat cannot write this length. toggled: remembers whether it is open. */
-function ownChat({ request, answer, open, limit, toggled }) {
+   limit: a sentence when a chat cannot write this length. toggled: remembers whether it is open. title, holds, busy: other words for a translation. */
+function ownChat({ request, answer, open, limit, toggled, title = "Write it with my own ChatGPT, Claude or Gemini", busy = "Looking up facts…",
+  holds = "Everything is in it: your topic, your wishes, facts from Wikipedia and the rules for a good script." }) {
   const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
   const alert = make("p", { className: "chat-says", hidden: true });
   alert.setAttribute("role", "alert");
@@ -13,7 +14,7 @@ function ownChat({ request, answer, open, limit, toggled }) {
   const text = make("textarea", { readOnly: true, rows: 4, hidden: true }), copy = make("button", { type: "button", className: "chat-copy", textContent: "Copy the request" });
   text.setAttribute("aria-label", "The request for your chat");
   copy.addEventListener("click", async () => {
-    copy.disabled = true; copy.textContent = "Looking up facts…"; says("");
+    copy.disabled = true; copy.textContent = busy; says("");
     const wanted = request();
     let copied = false;
     try {
@@ -51,10 +52,10 @@ function ownChat({ request, answer, open, limit, toggled }) {
   box.addEventListener("input", (e) => { if (/^insertFromPaste|^insertReplacement/.test(e.inputType || "") || box.value.length > 300) use(); });
 
   const step = (title, more, ...kids) => make("li", {}, make("b", { textContent: title }), make("p", { textContent: more }), ...kids);
-  const root = make("details", { className: "chat", open: Boolean(open) }, make("summary", { textContent: "Write it with my own ChatGPT, Claude or Gemini" }),
+  const root = make("details", { className: "chat", open: Boolean(open) }, make("summary", { textContent: title }),
     make("p", { textContent: "No key needed. Your free chat is enough, and so is the one you already pay for." }),
     limit ? make("p", { className: "chat-says", textContent: limit }) : make("ol", {},
-      step("Copy", "Everything is in it: your topic, your wishes, facts from Wikipedia and the rules for a good script.", copy, text),
+      step("Copy", holds, copy, text),
       step("Send", "Paste it into your chat and send it.", make("div", { className: "chat-row" }, ...chats)),
       step("Paste", "Press the copy button of the answer, come back here and paste it.", make("div", { className: "chat-back" }, paste, box))));
   root.firstChild.addEventListener("click", () => setTimeout(() => toggled && toggled(root.open)));  // only what somebody chose is remembered

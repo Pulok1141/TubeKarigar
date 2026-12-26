@@ -7,6 +7,7 @@
 - A Telegram bot: order a video from your phone, watch it there, and approve the upload with a button. It obeys only the phone you pair.
 - Thumbnails with big words in every language, in three styles, on any picture of the video.
 - Five choices for the screen: photos, moving clips, both, AI pictures, and cartoons that the app draws and moves by itself.
+- “Make it once more”: the same video in the other shape, or in another language, with the same pictures.
 - Your own photos and videos in the Windows app too, up to 200 files, shown first and in your order.
 - Free moving clips from NASA's archive for space, the Earth, storms and rockets. No key needed.
 - A box for your own idea, the kinds “Advert” and “My own idea”, and a search field for languages and voices.

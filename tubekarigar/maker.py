@@ -89,15 +89,48 @@ def order(worker, b: dict) -> Job:
     fmt, wanted, mode = chosen(b)
     language = voice.VOICES[wanted]["language"]
     options = {**(topic_options(b, fmt) if mode == "topic" else words_options(b, language)), **look_options(b), "own": own.chosen(b.get("own"))}
+    job = _begin(worker, lambda: new_video(fmt, wanted, mode, options))
+    config.update_settings({"video_language": language, **({} if wanted.startswith("offline") else {"voices": {language: wanted}})})
+    return job
+
+
+def _begin(worker, create) -> Job:
     if health.disk()["free"] < health.NONE * 1e9:
         raise Problem("There is too little disk space to make a video. Free up some space, or press “Clean up” under Setup.")
     with _ordering:  # two quick clicks, or two open tabs, still make one video
         if any(s["status"] in ("queued", "running") for s in list_jobs()):
             raise Problem("A video is already being made. Wait for it, or stop it first.")
-        job = new_video(fmt, wanted, mode, options)
+        job = create()
         worker.submit(job)
-    config.update_settings({"video_language": language, **({} if wanted.startswith("offline") else {"voices": {language: wanted}})})
     return job
+
+
+def finished_script(job: Job) -> dict:
+    script = read_json(job.dir / "script.json")
+    if job.state["status"] != "review" or not script or not script.get("scenes"):
+        raise Problem("This video is not finished yet.")
+    return {**script, "title": job.state["title"], "language": job.state["language"]}
+
+
+def version(worker, before: Job, b: dict) -> Job:
+    """A finished video once more, in the other shape or in another language: same words, same pictures, no new questions.
+    answer: the translation from your own chat. Without it a writing key translates."""
+    script, old = finished_script(before), before.state["options"]
+    fmt, wanted, _ = chosen({"format": b.get("format") or before.state["format"], "voice": b.get("voice") or old.get("voice"), "mode": "words"})
+    language, mine = voice.VOICES[wanted]["language"], own.chosen(old.get("own"))
+    if language != before.state["language"]:
+        if b.get("answer"):
+            script = {**writer.translated_by_chat(str(b["answer"]), script, language, not mine), "language": language}
+        elif not writer.ready():
+            raise Problem("To translate it, add one free writing key under Setup, or use your own chat.")
+    elif fmt == before.state["format"]:
+        raise Problem("Choose the other shape or another language.")
+
+    def create() -> Job:
+        job = Job.create(script["title"], language, fmt, "version", {**{k: old[k] for k in ("kind", "show", "look", "wishes") if k in old}, "own": mine, "voice": wanted, "of": before.id})
+        write_json(job.dir / "original.json", script)
+        return job
+    return _begin(worker, create)
 
 
 def own_words(options: dict, language: str, check) -> dict:
@@ -151,10 +184,15 @@ def _make(job: Job, check, over: threading.Event) -> None:
             job.update(title=d["title"])
         elif job.state["kind"] == "words":
             d = own_words(options, language, check)
+        elif job.state["kind"] == "version":
+            d = read_json(folder / "original.json")
+            if d["language"] != language:
+                d = writer.translate(d, language, not options.get("own"), check, tick("script"), keep=folder / "chapters")
+                job.update(title=d["title"])
         else:
             raise Problem("This video was started by an older version. Please start a new one.")
         write_json(folder / "script.json", {**d, "language": language})
-        return f"{len(d['scenes'])} scenes" + (f", written by {d['writer']}" if d["writer"] else "")
+        return f"{len(d['scenes'])} scenes" + (f", written by {d['writer']}" if d.get("writer") else "")
     job.step("script", [job.state["kind"], language, {k: v for k, v in options.items() if k not in ("voice", "show", "look")}], ["script.json"], write_script)
     check()
     script = read_json(folder / "script.json")

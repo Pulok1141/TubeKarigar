@@ -47,6 +47,9 @@ def written(prompt: str) -> str:
     from tubekarigar.languages import LANGUAGES
     if "An AI painter" in prompt:
         return json.dumps({"parts": [["A small red robot in the rain, wide view", "The same street, close"]] * len(re.findall(r"^\d+\. ", prompt, re.M))})
+    if m := re.search(r"Tell this narration again in ([^.]+)\.", prompt):  # a translation: every part, in the other language
+        hello, many = next(l.hello for l in LANGUAGES.values() if l.name == m[1]), int(re.search(r"exactly (\d+) parts", prompt)[1])
+        return "```json\n" + json.dumps({"title": hello[:60], "parts": [{"say": f"{hello} {hello}", "screen": hello[:20], "pictures": ["harbour", "sail"]}] * many, "check": [hello], "used": []}, ensure_ascii=False) + "\n```"
     if "photo searches" in prompt:
         return json.dumps({"parts": [["river boat", "market"]] * len(re.findall(r"^\d+\. ", prompt, re.M))})
     if "Plan one in exactly" in prompt:

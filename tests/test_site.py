@@ -78,9 +78,12 @@ def test_your_own_chat_gets_the_same_request_and_is_read_the_same(monkeypatch):
     for code, l in languages.LANGUAGES.items():
         ask = {"topic": "The “river”\\n", "language": code, "seconds": 90, "kind": "own", "wishes": "funny, for teenagers" if code != "en" else ""}
         other = fakes.written("Write one in " + ("English" if not l.hello.isascii() and code not in LATIN else "Bangla"))
-        jobs.append({"ask": ask, "hello": l.hello, "answers": [fakes.written(f"You are the {l.name} editor") if l.name.isalpha() else other, other, "REQUEST", "Here you are.", '{"title": "x"']})
+        jobs.append({"ask": ask, "hello": l.hello, "turned": [fakes.written(f"Tell this narration again in {l.name}. exactly {n} parts") for n in (3, 2)],
+                     "answers": [fakes.written(f"You are the {l.name} editor") if l.name.isalpha() else other, other, "REQUEST", "Here you are.", '{"title": "x"']})
+    script = {"title": "Life on the “river”", "check_claims": ["A bridge came in 1997."], "scenes": [
+        {"say": "The boats leave at dawn.", "key": "Life on the river", "search": ["river", "boat"], "spare": ["x"]}, {"say": "A \\ bridge.", "key": "", "search": []}, {"say": "Night.", "key": "", "search": ["night"]}]}
     pages = [{"title": f["title"], "fullurl": f["page"], "extract": f["text"], "index": 1} for f in facts]
-    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_chat.mjs")], input=json.dumps({"jobs": jobs, "pages": pages}).encode(), capture_output=True, check=True, timeout=60).stdout)
+    out = json.loads(subprocess.run(["node", str(ROOT / "tests/web_chat.mjs")], input=json.dumps({"jobs": jobs, "pages": pages, "script": {**script, "claims": script["check_claims"]}}).encode(), capture_output=True, check=True, timeout=60).stdout)
     for job, web in zip(jobs, out):
         code = job["ask"]["language"]
         ours = writer.chat_request(**job["ask"])
@@ -91,6 +94,17 @@ def test_your_own_chat_gets_the_same_request_and_is_read_the_same(monkeypatch):
                 assert read == {"title": d["title"], "scenes": d["scenes"], "claims": d["check_claims"], "sources": d["sources"]}, code
             except Problem as e:
                 assert read == str(e), code
+        request = writer.translation_for_chat(script, code)
+        assert "".join(web["again"].split()) == "".join(request.split())  # only the blanks inside the JSON differ
+        assert "exactly 3 parts" in request
+        for i, a in enumerate([*job["turned"], request]):
+            for more, read in zip((True, False), web["turned"][i * 2:]):
+                try:
+                    d = writer.translated_by_chat(a, script, code, more)
+                    assert read == {"title": d["title"], "scenes": d["scenes"], "claims": d["check_claims"]} and i == 0, code
+                    assert [s["search"] for s in d["scenes"]] == [["river", "boat"], ["harbour", "sail"] if more else [], ["night"]] and [bool(s["key"]) for s in d["scenes"]] == [True, False, False]
+                except Problem as e:
+                    assert read == str(e) and i > 0, code
 
 
 @pytest.fixture

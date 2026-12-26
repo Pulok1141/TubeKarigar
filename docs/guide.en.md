@@ -49,6 +49,15 @@ Where no free clip fits, a photo is shown that moves slowly.
 Can the app take clips from YouTube? No. YouTube's terms do not allow downloading other people's videos, also not the ones marked “Creative Commons”, unless YouTube itself offers the download. A copy could cost you your channel.
 Your own videos are fine: use the file from your phone or computer. Many Creative Commons films are also kept on Wikimedia Commons with a checked licence, and there the app does find them.
 
+### The same video once more
+
+Under a finished video, **Make it once more** has two shortcuts:
+
+- **Also as a Short** or **Also as a normal video** makes the other shape with the same words and pictures.
+- **The same video in another language**: choose one of 75 languages. With a free writing key one press is enough. Without a key, copy the request into your own ChatGPT, Claude or Gemini and paste the answer back.
+
+Read a translation before you publish it, or ask somebody who speaks the language. The first video stays as it is.
+
 ## 3. Videos about any topic
 
 There are two free ways. With a free key, every script needs one press. With your own chat, you need no key at all.

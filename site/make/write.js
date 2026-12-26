@@ -43,10 +43,10 @@ const one = (x, most) => tidy(String(x ?? "")).split(/\s+/).join(" ").slice(0, m
 function json(answer) {
   try { return JSON.parse(answer.slice(answer.indexOf("{"), answer.lastIndexOf("}") + 1).replace(/[\u0000-\u001f]+/g, " ")); } catch { throw new Error("Gemini's answer was not complete. Try once more."); }
 }
-function script(answer) {
+function script(answer, exactly) {
   const d = json(answer), parts = many(d.parts).filter((p) => p && spoken(one(p.say, 1200)))
     .map((p) => ({ say: one(p.say, 1200), screen: one(p.screen, 60).replace(/^[#[ ]+/, ""), pictures: many(p.pictures).map((q) => one(q, 60).replace(/[[\],;]/g, " ").trim()).filter(Boolean).slice(0, 3) }));
-  if (parts.length < 2 || !one(d.title, 100)) throw new Error("Gemini's answer was not complete. Try once more.");
+  if ((exactly ? parts.length !== exactly : parts.length < 2) || !one(d.title, 100)) throw new Error("Gemini's answer was not complete. Try once more.");
   return { title: one(d.title, 100), parts, check: many(d.check).map((c) => one(c, 200)).filter(Boolean).slice(0, 6), used: many(d.used).map((u) => one(u, 200)) };
 }
 
@@ -122,11 +122,51 @@ export function writtenIn(text, language) {
 
 /** What that chat answered, as a script. */
 export function fromChat(answer, language, facts) {
+  const s = pasted(answer, language);
+  return { title: s.title, scenes: s.parts.map((p) => ({ say: p.say, key: p.screen, search: p.pictures })), claims: s.check, sources: facts.filter((f) => s.used.includes(f.title)) };
+}
+function pasted(answer, language, exactly) {
   if (answer.includes(R.prompts.shape)) throw new Error("This is the request itself. Send it in your chat first, then copy the answer and paste it here.");
   let s;
-  try { s = script(answer); } catch { throw new Error("This is not the whole answer. In your chat, press the copy button of the answer and paste it here again."); }
+  try { s = script(answer, exactly); } catch { throw new Error("This is not the whole answer. In your chat, press the copy button of the answer and paste it here again."); }
   if (writtenIn(s.parts.map((p) => p.say).join(""), language) < 0.6) throw new Error(`This answer is not in ${LANG[language].name}. Choose its language, or ask your chat again with a new request.`);
-  return { title: s.title, scenes: s.parts.map((p) => ({ say: p.say, key: p.screen, search: p.pictures })), claims: s.check, sources: facts.filter((f) => s.used.includes(f.title)) };
+  return s;
+}
+
+// ---- the same script in another language: { title, scenes, claims }. more: scenes without picture words may get some
+
+const sent = (s, scenes, claims) => ({ title: s.title, parts: scenes.map((x) => ({ say: x.say, screen: x.key || "", pictures: x.search || [] })), check: claims });
+const turned = (scenes, parts, more) => scenes.map((s, i) => ({ ...s, say: parts[i].say, key: s.key ? parts[i].screen : "", search: s.search?.length ? s.search : more ? parts[i].pictures : [] }));
+const telling = (s, scenes, claims, before, language) => fill(R.prompts.translation, { script: sent(s, scenes, claims), many: String(scenes.length), before, language: LANG[language].name });
+
+export async function translate(s, language, { more, key, tell, signal }) {
+  const groups = [[]], out = { title: "", scenes: [], claims: [] };
+  for (const x of s.scenes) {
+    if (groups.at(-1).length >= R.atOnce[0] || groups.at(-1).reduce((a, y) => a + y.say.length, x.say.length) > R.atOnce[1]) groups.push([]);
+    groups.at(-1).push(x);
+  }
+  for (const [i, some] of groups.entries()) {
+    tell(groups.length > 1 ? `Translating, ${i + 1} of ${groups.length}…` : "Translating…");
+    const claims = s.claims.slice(i * 6, (i + 1) * 6);
+    const d = await ask(telling(s, some, claims, i ? out.scenes.at(-1).say.slice(-300) : "", language), (a) => {
+      const found = script(a, some.length);
+      if (writtenIn(found.parts.map((p) => p.say).join(""), language) < 0.6) throw new Error(`Gemini did not answer in ${LANG[language].name}. Try once more.`);
+      return found;
+    }, key, signal);
+    out.title ||= d.title;
+    if (claims.length) out.claims.push(...d.check);
+    out.scenes.push(...turned(some, d.parts, more));
+  }
+  return out;
+}
+
+export function translationForChat(s, language) {
+  if (s.scenes.reduce((a, x) => a + x.say.length, 0) > R.chatLetters) throw new Error("This video is too long for one answer of a chat. Add a free Gemini key: then it is translated part by part.");
+  return telling(s, s.scenes, s.claims.slice(0, 6), "", language) + fill(R.prompts.chat, { language: LANG[language].name });
+}
+export function translatedByChat(answer, s, language, more) {
+  const d = pasted(answer, language, s.scenes.length);
+  return { title: d.title, scenes: turned(s.scenes, d.parts, more), claims: s.claims.length ? d.check : [] };
 }
 
 /** What an AI painter should draw for each scene: two different views, in English. */

@@ -1,7 +1,7 @@
 // The page of the web edition: the form, the progress and the finished video.
 import { R, LANG, VOICES, aloud, joiner, ownList, parseScript, writeScript, splitWords, sentences, spoken, tidy } from "./text.js";
 import { articles } from "./pictures.js";
-import { write, models, pictureWords, chatRequest, fromChat } from "./write.js";
+import { write, models, pictureWords, chatRequest, fromChat, translate, translationForChat, translatedByChat } from "./write.js";
 import { makeFilm, speak, canRecord, onDisk, pattern, drawEvent, fonts, playable, cartoonOf } from "./film.js";
 
 const $ = (s) => document.querySelector(s), panel = $("#panel"), live = $("#live"), head = $("#work h1"), lead = $("#work .lead"), screen = $("#screen");
@@ -67,10 +67,13 @@ function problem(near, text) {
   near.after(el("p", { id: "problem", class: "note", role: "alert" }, text));
 }
 
+/** The finished film takes the place of the drawing. A new one needs it back. */
+const canvas = () => $("#film") || (screen.replaceChildren(el("canvas", { id: "film", role: "img", "aria-label": "Preview of your video" })), $("#film"));
+
 function form(focus) {
   busy = null;
   delete document.body.dataset.busy; delete document.body.dataset.ready;
-  if (!$("#film")) screen.replaceChildren(el("canvas", { id: "film", role: "img", "aria-label": "Preview of your video" }));
+  canvas();
   head.textContent = "Make a video about anything";
   lead.textContent = "It is made right here, by this phone or computer. Your photos and the finished video never leave it.";
   if (!canRecord()) {
@@ -156,7 +159,7 @@ function form(focus) {
     rename,
     topic ? hand : null,
     topic && !key() ? null : el("div", { class: "row" }, go),
-    topic ? chat : null));
+    topic ? chat : null), keptRow());
   count();
   preview();
   if (focus) $(focus)?.focus({ preventScroll: true });
@@ -244,9 +247,11 @@ async function start(button) {
   for (const b of Object.values(bars)) b.li.append(b.text, b.bar);
   const cancel = el("button", { type: "button", onclick: () => { cancel.disabled = true; cancel.textContent = "Stopping…"; stop.abort(new Error("stopped")); } }, "Stop");
   busy = stop;
+  canvas();
+  delete document.body.dataset.ready;
   document.body.dataset.busy = "";
   head.textContent = title; lead.textContent = "Keep this page open and in front until it is ready.";
-  panel.replaceChildren(el("div", { class: "card" }, el("ol", { class: "steps" }, Object.values(bars).map((b) => b.li)), el("div", { class: "row" }, cancel)));
+  panel.replaceChildren(el("div", { class: "card" }, el("ol", { class: "steps" }, Object.values(bars).map((b) => b.li)), el("div", { class: "row" }, cancel)), keptRow());
   screen.dataset.shape = format;
   head.focus({ preventScroll: true });
   scrollTo({ top: 0 });
@@ -265,8 +270,8 @@ async function start(button) {
   try {
     await wake();
     await hints(scenes, title, language, stop.signal);
-    film = await makeFilm({ scenes, language, voice: voice(), names: ownList(names()), format, own, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes, key: key(), title, canvas: $("#film"), tell, signal: stop.signal });
-    film.title = title; film.wanted = VOICES.find((v) => v.id === voice()); film.took = (performance.now() - t0) / 1000;
+    film = await makeFilm({ scenes, language, voice: voice(), names: ownList(names()), format, own, sources: F.sources, show: F.show, look: F.look, wishes: F.wishes, key: key(), title, canvas: canvas(), tell, signal: stop.signal });
+    film.title = title; film.scenes = scenes; film.wanted = VOICES.find((v) => v.id === voice()); film.took = (performance.now() - t0) / 1000;
     busy = null;
     ready(film);
   } catch (e) {
@@ -296,7 +301,29 @@ async function hints(scenes, title, language, signal) {
 
 // ---------------------------------------------------------------- the finished video
 
+const drop = () => { for (const k of kept) URL.revokeObjectURL(k.url); kept = []; };
 const fileName = (t) => (tidy(t).replace(/[\\/:*?"<>|#%{}]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "video");
+
+/** Finished films that nobody has saved yet stay here while the next version is made. */
+let kept = [], saved = false, first = null;
+const keptRow = () => (kept.length ? el("div", { class: "card kept" }, el("p", {}, "Still here, but not saved yet:"), kept.map((k) => el("a", { class: "button", href: k.url, download: `${k.name}.mp4`, lang: k.language, onclick: (e) => { kept = kept.filter((x) => x !== k); e.target.textContent = `Saved: ${k.title}`; } }, `Save “${k.title}”, ${k.tall ? "tall" : "wide"}`))) : "");
+
+/** The same words and pictures in the other shape, or in another language. */
+function again(f, keep) {
+  const now = () => ({ title: f.title, scenes: f.scenes, claims: F.claims }), more = !own.length;
+  const go = (button, changes) => { keep(); set(changes); return start(button); };
+  const speak = (d, language, button) => {
+    if (d.scenes.reduce((a, s) => a + s.say.length + 1, 0) > MOST) throw new Error(`In ${LANG[language].name} it is longer than this device can make. Use the Windows app, or make two videos.`);
+    first ??= { title: F.title, text: F.text, pictures: F.pictures, claims: F.claims, language: F.language, voice: F.voice };
+    return go(button, { title: d.title, text: writeScript(d.scenes), pictures: "", claims: d.claims, language, voice: "" });
+  };
+  const value = [F.elsewhere, ...homes, "en", "es", "hi"].find((l) => LANG[l] && l !== F.language), here = el("button", { type: "button" });
+  return onceMore({ tall: f.height > f.width, seconds: f.duration, value, can: Boolean(key()), languages: languageEntries(TONGUES, VOICES).filter((l) => l.value !== F.language),
+    shape: (b) => go(b, { format: F.format === "short" ? "long" : "short" }),
+    translate: async (l, b) => { set({ elsewhere: l }); return speak(await translate(now(), l, { more, key: key(), tell: (t) => { b.textContent = t; say(t); } }), l, b); },
+    request: async (l) => { set({ elsewhere: l }); return translationForChat(now(), l); },
+    answer: async (l, text) => speak(translatedByChat(text, now(), l, more), l, here) });
+}
 
 function ready(f) {
   document.body.dataset.ready = ""; delete document.body.dataset.busy;
@@ -308,7 +335,7 @@ function ready(f) {
   head.textContent = "Your video is ready";
   lead.textContent = `${minutes(f.duration)} long, ${f.width}×${f.height}, ${(f.blob.size / 1e6).toFixed(1)} MB. Save it before you close this page.`;
   panel.replaceChildren(el("div", { class: "card" },
-    el("div", { class: "row" }, el("a", { class: "button go", href: url, download: `${name}.mp4` }, "Save the video"), share),
+    el("div", { class: "row" }, el("a", { class: "button go", href: url, download: `${name}.mp4`, onclick: () => { saved = true; } }, "Save the video"), share),
     f.voice.id !== f.wanted.id ? el("p", { class: "note" }, `${f.wanted.name} did not answer today, so ${f.voice.name} speaks in this video.`) : null,
     f.ai ? el("p", { class: "note" }, `${f.ai} ${f.ai > 1 ? "pictures were" : "picture was"} made with AI. When you upload it and they look real, answer “Yes” to YouTube's question about altered or synthetic content.`) : null,
     F.show !== "photos" && !own.length ? el("p", { class: "hint" }, [f.clips && `${f.clips} moving clips`, f.ai && `${f.ai} AI pictures`, f.cartoon ? `${f.cartoon} cartoon scenes` : `${f.shots - f.clips - f.ai - f.drawn} photos`].filter(Boolean).join(", ") + "." + (["clips", "mixed"].includes(F.show) && !f.clips ? " No free clip fitted these words. Simple things have the most clips: rain, river, traffic, sea, animals. Your own videos work too." : "") + (F.show === "ai" && f.trouble ? ` ${f.trouble}` : "")) : null,
@@ -316,7 +343,11 @@ function ready(f) {
     F.claims.length ? el("div", { class: "note" }, el("b", {}, "Check these facts before you publish"), el("ul", { lang: F.language, dir: "auto" }, F.claims.map((c) => el("li", {}, c)))) : null,
     el("label", {}, el("span", {}, "Description for YouTube, with the credits"), text),
     el("div", { class: "row" }, copy, el("a", { class: "button", href: URL.createObjectURL(new Blob([f.srt], { type: "application/x-subrip" })), download: `${name}.srt` }, "Save the subtitles")),
-    el("div", { class: "row" }, el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); form("#words"); } }, "Change the words"), el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); own = []; set({ title: "", text: "", topic: "", pictures: "", claims: [], sources: [] }); form(); } }, "Make another"))));
+    again(f, () => { if (saved) URL.revokeObjectURL(url); else kept.push({ url, name, title: f.title, language: F.language, tall: f.height > f.width }); }),
+    el("div", { class: "row" }, el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); form("#words"); } }, "Change the words"),
+      first && first.language !== F.language ? el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); set(first); first = null; form("#words"); } }, `Back to the words in ${LANG[first.language].name}`) : null,
+      el("button", { type: "button", onclick: () => { URL.revokeObjectURL(url); drop(); first = null; own = []; set({ title: "", text: "", topic: "", pictures: "", claims: [], sources: [] }); form(); } }, "Make another"))), keptRow());
+  saved = false;
   head.focus({ preventScroll: true });
   scrollTo({ top: 0 });
   say("Your video is ready.");

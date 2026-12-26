@@ -31,6 +31,7 @@ Developer: **Mahmudul Hasan Pulok**
 - **Telegram bot** for the Windows app (from version 0.2.0): send a topic from your phone, get the film back, and approve the upload with a button.
   It obeys only the phone you pair with a one-time code.
 - **Free moving clips** from Wikimedia Commons and NASA's archive with no key, and from Pixabay with a free key.
+- **One video, many versions**: the other shape with one press, and the same video in any of 75 languages.
 - **Your own photos and videos**, on the website and in the Windows app. They never leave your phone or computer.
 - **Nine checks** on every video from the Windows app: size, length, black frames, silence, loudness, captions, letters, repeated pictures, licences.
 - **Stop and continue** at any time. Finished steps are kept.

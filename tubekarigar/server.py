@@ -13,7 +13,7 @@ from . import APP_NAME, __author__, __version__, config, health, net, own, paint
 from .bot import Bot
 from .jobs import ID_RE, Job, Worker, clean_work_files, jobs_dir, list_jobs
 from .languages import ALSO, LANGUAGES
-from .maker import SHOWS, chosen, look_options, make, order, pages, topic_options
+from .maker import SHOWS, chosen, finished_script, look_options, make, order, pages, topic_options, version
 from .services import GROUPS, SERVICES, clean_fields, run_test
 from .text import write_script
 from .util import ASSETS, DATA, Problem, log, read_json
@@ -164,7 +164,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         return jsonify(**summary(job.state), shots=pics.get("shots") or [], drawn=pics.get("drawn", 0), ai=pics.get("ai", 0), trouble=pics.get("trouble") or {},
                        checks=read_json(d / "checks.json") if job.state["status"] == "review" else None,
                        claims=script.get("check_claims") or [], sources=script.get("sources") or [], writer=script.get("writer"), audio=(d / "audio.mp3").exists(),
-                       text=write_script(script.get("scenes") or []) if job.state["kind"] == "topic" else (job.state.get("options") or {}).get("text", ""), own=(job.state.get("options") or {}).get("own") or [],
+                       text=write_script(script.get("scenes") or []) if job.state["kind"] != "words" else (job.state.get("options") or {}).get("text", ""), own=(job.state.get("options") or {}).get("own") or [],
                        voice={k: spoken.get(k) for k in ("name", "label", "duration", "timing", "tried")} if spoken else None)
 
     # -- changing
@@ -258,6 +258,17 @@ def create_app(worker: Worker | None = None) -> Flask:
         if vid not in voice.VOICES:
             abort(404)
         return jsonify(url=f"/media/samples/{voice.sample(vid, str(body().get('text') or '')[:400]).name}")
+
+    @app.post("/api/jobs/<jid>/version")
+    def another_version(jid):
+        """The same video in the other shape or in another language."""
+        return jsonify(id=version(worker, job_or_404(jid), body()).id)
+
+    @app.post("/api/jobs/<jid>/translation")
+    def translation(jid):
+        """The request with which your own ChatGPT, Claude or Gemini translates this video."""
+        _, wanted, _ = chosen({"voice": body().get("voice"), "mode": "words"})
+        return jsonify(request=writer.translation_for_chat(finished_script(job_or_404(jid)), voice.VOICES[wanted]["language"]))
 
     @app.post("/api/jobs/<jid>/retry")
     def retry(jid):

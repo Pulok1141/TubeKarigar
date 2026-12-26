@@ -1,6 +1,6 @@
 """The web edition uses the same rules as the Windows app. This writes them to site/make, and can show the site here.
 
-    python tools/site.py            write rules.json, guess.js, pick.js, chat.js and the cartoon drawings
+    python tools/site.py            write rules.json, guess.js, pick.js, chat.js, again.js and the cartoon drawings
     python tools/site.py serve      also open the site on http://127.0.0.1:8770, with its voice service
 """
 from __future__ import annotations
@@ -32,7 +32,7 @@ def prompts() -> dict:
         out = {"brief": writer._brief("{{topic}}", "en", "{{seconds}}", "gap", facts, "{{extra}}"), "review": review, "paint": paint, "wished": wished,
                "outline": writer._outline("{{topic}}", "en", "{{chapters}}", "gap", facts, "{{extra}}"),
                "chapter": writer._place(1, 3, "{{title}}", "{{chapter}}", ["{{others}}"], "{{before}}", "en"),
-               "places": list(writer.PLACES), "chat": writer.for_chat("en"), "shape": writer.SHAPE, "words": writer._picture_words([{"say": "{{numbered}}"}], "{{title}}")}
+               "places": list(writer.PLACES), "chat": writer.for_chat("en"), "shape": writer.SHAPE, "translation": writer._translation("{{script}}", "{{many}}", "{{before}}", "en"), "words": writer._picture_words([{"say": "{{numbered}}"}], "{{title}}")}
     return {k: v.replace("### {{facts}}\n", "{{facts}}") if isinstance(v, str) else v for k, v in out.items()}
 
 
@@ -44,7 +44,7 @@ def rules() -> dict:
         "voices": [[k, v["name"], v["label"], v["language"]] for k, v in VOICES.items()],
         "also": ALSO, "shows": [[k, v] for k, v in maker.SHOWS.items()], "looks": [[k, *v] for k, v in painter.LOOKS.items()], "keyless": painter.KEYLESS, "madeWithAi": pictures.MADE_WITH_AI, "talk": sorted(clips._TALK), "land": sorted(clips._LAND), "fine": sorted(clips._FINE),
         "space": sorted(clips._SPACE), "view": clips._VIEW.pattern, "chat": sorted(clips._CHAT), "others": clips._OTHERS.pattern,
-        "kinds": [[k, name, how] for k, (name, how) in writer.KINDS.items()], "lengths": writer.LENGTHS, "chapter": writer.CHAPTER, "chatMost": writer.CHAT_MOST, "edition": EDITION,
+        "kinds": [[k, name, how] for k, (name, how) in writer.KINDS.items()], "lengths": writer.LENGTHS, "chapter": writer.CHAPTER, "chatMost": writer.CHAT_MOST, "chatLetters": writer.CHAT_LETTERS, "atOnce": writer.AT_ONCE, "edition": EDITION,
         "prompts": prompts(), "free": pictures.FREE.pattern, "stops": text._STOPS, "pauses": text._PAUSES, "closes": text._CLOSES, "short": sorted(text._SHORT),
         "notPhoto": sorted(pictures._NOT_A_PHOTO), "heavy": sorted(pictures._HEAVY), "events": sorted(pictures._EVENTS), "places": sorted(pictures._PLACES),
         "general": sorted(pictures._GENERAL), "filler": sorted(pictures._FILLER), "apart": pictures.APART,
@@ -59,7 +59,7 @@ def write() -> str:
 
 def same_files() -> dict[Path, str]:
     """Files that both editions use unchanged."""
-    return {SITE / "make" / name: (ROOT / "tubekarigar" / "static" / name).read_text("utf-8") for name in ("guess.js", "pick.js", "chat.js")}
+    return {SITE / "make" / name: (ROOT / "tubekarigar" / "static" / name).read_text("utf-8") for name in ("guess.js", "pick.js", "chat.js", "again.js")}
 
 
 def art() -> dict[str, bytes]:

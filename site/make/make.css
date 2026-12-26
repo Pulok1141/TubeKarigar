@@ -91,3 +91,14 @@ textarea.small { min-height: 130px; font-size: .95rem; }
 .keys { display: grid; gap: 12px; justify-items: start; }
 .keys > input, .keys > .problem { width: 100%; }
 .keys > * { margin: 0; }
+
+/* ---- once more, in the other shape or language ---- */
+.again { display: grid; gap: 12px; justify-items: start; margin-top: 30px; padding: 20px 22px 22px; border: 1px solid var(--line); border-radius: 22px; max-width: 34em; }
+.again > * { margin: 0; }
+.again > p:not(.chat-says) { color: var(--soft); }
+.again .finder, .again-way, .again-way > .chat { width: 100%; }
+.again .finder .label { display: block; margin-bottom: 6px; }
+.again .chat-says { width: 100%; padding: 11px 14px; border-radius: 13px; color: var(--ink); background: color-mix(in srgb, var(--lit) 24%, transparent); }
+.again-way { display: grid; gap: 10px; justify-items: start; }
+.kept { margin-top: 18px; gap: 12px; justify-items: start; }
+.kept .button { max-width: 100%; white-space: normal; text-align: start; }
