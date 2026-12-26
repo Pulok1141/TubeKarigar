@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- After the file from Google or the bot token is saved, the next button, “Connect my channel” or “Pair my phone”, comes into view by itself.
+
 ## 0.2.0
 
 - Upload to your own YouTube channel, after you approve: private by default, at a time you choose, or public. With subtitles, thumbnail, tags, chapters and the credits.

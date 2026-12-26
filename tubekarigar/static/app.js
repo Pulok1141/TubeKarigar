@@ -565,6 +565,8 @@ function service(s) {
         if (r.saved) form.reset();
         $$(".file span", form).forEach((x) => { x.textContent = "Choose the file"; });
         await refresh();
+        const next = r.saved && $(`#linked-${s.id}`);  // the channel or the phone: the next press comes into view by itself
+        if (next && $(".go", next)) { next.scrollIntoView({ block: "center" }); $(".go", next).focus({ preventScroll: true }); }
       } catch (e) { if (!e.shown) throw e; say({ state: "bad_key", message: e.message }); }
     }, "Testing…");
   } }, s.fields.map((f) => (f.kind === "json_file"
@@ -598,6 +600,7 @@ function patchService(s) {
   chip.className = `chip ${st || (lead ? "first" : "")}`;
   chip.textContent = st ? CHIP[st] : lead ? "Add this first" : s.recommended ? "Recommended" : "Not added";
   $(".saved", d).hidden = !s.saved;
+  $("form [type=submit]", d).className = s.saved ? "" : "go";  // one red button at a time: what comes next
   const a = $(".answer:not(.unknown)", d) || $("[role=status]", d);
   if (s.id === "youtube") patchChannel(s.saved);
   if (s.id === "telegram") patchPhone(s.saved);
