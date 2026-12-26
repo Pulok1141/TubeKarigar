@@ -162,7 +162,7 @@ The order (December 2026): reach the first real private upload soon, and postpon
 | **4** Easy to install | **One-click Windows installer** (done), **backup and restore**, safe updates | started |
 | **5** Voice without one weak point | Gemini's voice, an offline English voice, **your own recording line by line**, voice comparison | pronunciation list and polish done |
 | **6** Your own touch | Own clips and photos, change one picture, script editor with versions, spelling check, your own angle, **picture match check**, video clips, licensed music, reuse ledger | |
-| **7** Phone | Telegram control and approval, daily schedule, content calendar, topic queue | |
+| **7** Phone | Telegram control and approval, daily schedule, content calendar, topic queue | the bot is built and tested with a stand-in for Telegram; schedule, calendar and queue are open |
 
 ## Saved ideas, for later
 

@@ -6,7 +6,7 @@ TubeKarigar is MIT-licensed. These parts keep their own licences.
 |---|---|---|---|
 | FFmpeg 9.0.2 (essentials), unchanged Windows build by gyan.dev, run as a separate program | Windows app | GPL-3.0 | [ffmpeg.org](https://ffmpeg.org/download.html), [build and its sources](https://github.com/GyanD/codexffmpeg/releases) |
 | Python 3.12 | Windows app | PSF | [python.org](https://www.python.org/downloads/source/) |
-| Flask, Werkzeug, Jinja, Click, MarkupSafe, ItsDangerous, NumPy | Windows app | BSD-3-Clause | PyPI |
+| Flask, Werkzeug, Jinja, Click, MarkupSafe, ItsDangerous, NumPy, Segno | Windows app | BSD-3-Clause | PyPI |
 | Requests, aiohttp and their helpers | Windows app | Apache-2.0, MIT, BSD | PyPI |
 | certifi | Windows app | MPL-2.0 | PyPI |
 | edge-tts | Windows app | LGPL-3.0 and MIT | [rany2/edge-tts](https://github.com/rany2/edge-tts) |

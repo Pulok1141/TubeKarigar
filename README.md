@@ -27,13 +27,14 @@ Developer: **Mahmudul Hasan Pulok**
 - **Five ways to fill the screen**: photos, moving clips, both, AI pictures, or a cartoon that the app draws and moves by itself, without a key.
 - **Upload to your YouTube channel** from the Windows app (from version 0.2.0), private until you say otherwise, with title, description, chapters, tags, subtitles and a thumbnail.
   Nothing goes up before you approve it, and a broken connection never sends a video twice. Set it up once, for free, on the Setup page.
+- **Telegram bot** for the Windows app (from version 0.2.0): send a topic from your phone, get the film back, and approve the upload with a button.
+  It obeys only the phone you pair with a one-time code.
 - **Your own photos and videos** on the website. They never leave your phone or computer.
 - **Nine checks** on every video from the Windows app: size, length, black frames, silence, loudness, captions, letters, repeated pictures, licences.
 - **Stop and continue** at any time. Finished steps are kept.
 
 ## Not built yet
 
-- **Telegram bot**: order, watch and approve videos from your phone. Next step.
 - **Upload from the website**. There you save the video and upload it yourself.
 - **Your own recorded voice**, and music from a free source.
 

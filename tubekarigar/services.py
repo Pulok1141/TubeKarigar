@@ -209,8 +209,8 @@ GROUPS = [
      "text": "Add one, and you only need to type a topic. More keys mean a spare when one runs out."},
     {"id": "pictures", "title": "Finds photos and moving clips", "need": "optional",
      "text": "Works without a key. Pixabay adds many more photos and most of the moving clips, so it is worth the minute."},
-    {"id": "publish", "title": "Uploads your videos", "need": "optional",
-     "text": "YouTube is free and set up once, in about ten minutes. No video is ever uploaded before you approve it."},
+    {"id": "publish", "title": "Uploads, and your phone", "need": "optional",
+     "text": "Both are free and set up once: YouTube in about ten minutes, Telegram in two. No video is ever uploaded before you approve it."},
 ]
 
 SERVICES: dict[str, Service] = {s.id: s for s in [
@@ -261,12 +261,13 @@ SERVICES: dict[str, Service] = {s.id: s for s in [
              "Choose that file here and press “Test and save”. Then press “Connect my channel”."),
             (Field("client_file", "The .json file from Google", kind="json_file"),), _youtube, 5,
             parse=parse_client_file),
-    Service("telegram", "Telegram bot", "publish", "Will let you watch and approve videos from your phone.",
+    Service("telegram", "Telegram bot", "publish", "Order, watch and approve videos from your phone, wherever you are.",
             "https://t.me/BotFather",
             (("Open BotFather in Telegram and send /newbot.", "https://t.me/BotFather"),
              "Give the bot a name, then a username that ends in “bot”.",
-             "Copy the token it sends you, paste it here and press “Test and save”."),
-            (Field("token", "Bot token"),), _telegram, 6, note="Still being built. You can add the token now, but it does nothing yet."),
+             "Copy the token it sends you, paste it here and press “Test and save”.",
+             "Press “Pair my phone” and scan the code. The bot then obeys only you."),
+            (Field("token", "Bot token"),), _telegram, 6),
 ]}
 
 

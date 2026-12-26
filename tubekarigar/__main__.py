@@ -85,6 +85,7 @@ def main() -> None:
     write_json(DATA / "port.json", {"port": port})
     app.extensions["worker"].start()
     app.extensions["publisher"].start()
+    app.extensions["bot"].start()
     from .render import pick_encoder
     threading.Thread(target=pick_encoder, name="encoder-test", daemon=True).start()  # ready before the first video needs it
     url = f"http://127.0.0.1:{port}"
@@ -98,6 +99,7 @@ def main() -> None:
     finally:
         app.extensions["worker"].stop()
         app.extensions["publisher"].stop()
+        app.extensions["bot"].stop()
         lock.close()
 
 

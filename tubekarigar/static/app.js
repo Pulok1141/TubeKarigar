@@ -470,10 +470,12 @@ function setup() {
   const works = (id) => S.state.groups.some((g) => g.services.some((s) => s.id === id && s.saved && s.test && s.test.state !== "bad_key"));
   const writer = ["gemini", "groq", "openrouter", "cloudflare"].some(works);
   const channel = S.state.channel;
-  draw($("#can"), "can", [writer, channel], () => [
+  const phone = S.state.bot.name;
+  draw($("#can"), "can", [writer, channel, phone], () => [
     [true, "Videos from your own words: ready now, no keys needed"],
     [writer, writer ? "Videos about any topic: ready" : "Videos about any topic: add one writing key. Gemini is the best first one"],
     [Boolean(channel && !channel.again), channel ? (channel.again ? "YouTube: Google asks you to connect again" : `YouTube: uploads to ${channel.name} after you approve`) : "YouTube: connect your channel, or save the video and upload it by hand"],
+    [Boolean(phone), phone ? `Telegram: paired with ${phone}` : "Telegram: add a bot to order and approve videos from your phone"],
   ].map(([ok, t]) => el("li", {}, el("i", { class: `mark ${ok ? "" : "todo"}`, "aria-hidden": "true" }), el("span", {}, t))));
   for (const s of S.state.groups.flatMap((g) => g.services)) patchService(s);
   const o = S.state.offline;
@@ -551,6 +553,7 @@ function patchService(s) {
   $(".saved", d).hidden = !s.saved;
   const a = $(".answer:not(.unknown)", d) || $("[role=status]", d);
   if (s.id === "youtube") patchChannel(s.saved);
+  if (s.id === "telegram") patchPhone(s.saved);
   if (s.saved && s.test && !a.textContent) { a.className = `answer ${st}`; a.textContent = s.test.message; }
 }
 
@@ -627,7 +630,7 @@ async function loop() {
   let wait = 4000;
   try {
     if (!document.hidden) await refresh();
-    if (S.state && (S.state.jobs.some((j) => active(j) || uploading(j)) || S.state.offline.status === "running" || S.state.sign_in.status === "waiting")) wait = 900;
+    if (S.state && (S.state.jobs.some((j) => active(j) || uploading(j)) || S.state.offline.status === "running" || S.state.sign_in.status === "waiting" || S.state.bot.pairing)) wait = 900;
   } catch (e) {
     if (!e.shown) { $("#lost").hidden = false; wait = 2000; } else console.error(e);
   }

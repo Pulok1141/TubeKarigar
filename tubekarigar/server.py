@@ -10,6 +10,7 @@ import time
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file, send_from_directory
 
 from . import APP_NAME, __author__, __version__, config, health, net, painter, thumb, voice, writer, youtube
+from .bot import Bot
 from .jobs import ID_RE, Job, Worker, clean_work_files, jobs_dir, list_jobs
 from .languages import ALSO, LANGUAGES
 from .maker import SHOWS, chosen, look_options, make, order, topic_options
@@ -27,6 +28,7 @@ def create_app(worker: Worker | None = None) -> Flask:
     worker = worker or Worker(make)
     app.extensions["worker"] = worker
     publisher = app.extensions["publisher"] = youtube.Publisher()
+    bot = app.extensions["bot"] = Bot(worker, publisher)
     state = {"health": None}
     health_lock, writing = threading.Lock(), threading.Lock()
 
@@ -129,7 +131,7 @@ def create_app(worker: Worker | None = None) -> Flask:
         return jsonify(app=APP_NAME, version=__version__, author=__author__, settings=c["settings"], groups=groups, limits=limits,
                        jobs=[summary(s) for s in reversed(list_jobs())], current=worker.current,
                        writers=writer.ready(), painter=painter.ready(), clip_keys=bool(config.keys("pixabay") or config.keys("pexels")),
-                       offline={"ready": voice.offline_ready(), **voice.install_state}, channel=(c.get("accounts") or {}).get("youtube"), sign_in=youtube.sign_in.state)
+                       offline={"ready": voice.offline_ready(), **voice.install_state}, channel=(c.get("accounts") or {}).get("youtube"), sign_in=youtube.sign_in.state, bot=bot.shown())
 
     @app.get("/api/choices")
     def choices():
@@ -176,6 +178,8 @@ def create_app(worker: Worker | None = None) -> Flask:
             if sid == "youtube" and config.keys(sid).get("client_id") not in (None, fields["client_id"]):
                 youtube.forget()  # the channel was connected through the other file
             config.save_keys(sid, fields, result)
+            if sid == "telegram":
+                bot.wake.set()
         return jsonify(saved=saved, **result)
 
     @app.post("/api/keys/<sid>/test")
@@ -194,6 +198,8 @@ def create_app(worker: Worker | None = None) -> Flask:
             abort(404)
         if sid == "youtube":
             youtube.forget()
+        if sid == "telegram":
+            bot.forget()
         config.delete_keys(sid)
         return jsonify(ok=True)
 
@@ -255,6 +261,16 @@ def create_app(worker: Worker | None = None) -> Flask:
         job = job_or_404(jid)
         if sys.platform == "win32":
             subprocess.Popen(["explorer", str(job.dir)])
+        return jsonify(ok=True)
+
+    # -- Telegram
+    @app.post("/api/telegram/pair")
+    def pair():
+        return jsonify(bot=bot.pair())
+
+    @app.delete("/api/telegram")
+    def unpair():
+        bot.forget()
         return jsonify(ok=True)
 
     # -- YouTube

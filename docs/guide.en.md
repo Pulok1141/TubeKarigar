@@ -67,6 +67,16 @@ After that, under every finished video:
 
 If the internet breaks off or you close the app, the upload goes on where it stopped. The same video is never sent twice. Later you can press **Make it public** in the same place.
 
+### From your phone, with Telegram
+
+Free, and set up once, in about two minutes: open **Setup → Telegram bot** and follow its four steps. At the end, press **Pair my phone**, scan the code with your phone's camera and press **Start**.
+
+- Send the bot a topic, or paste your own words. Choose shape, language, voice and pictures with the buttons, then press **Make the video**.
+- The film comes to your phone. Press **Upload to YouTube**, look at the title and description, and say whether it is made for children. It goes up as **private**. **Make it public** asks once more.
+- The bot obeys only the phone you paired. Everybody else gets no answer.
+- Your computer does the work, so it must be on, with TubeKarigar open.
+- Telegram lets a bot send 50 MB. For a longer film you get a smaller copy, and the sharp one is on your computer.
+
 ## 5. If something goes wrong
 
 | What you see | What to do |

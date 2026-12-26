@@ -253,8 +253,26 @@ if __name__ == "__main__":  # python tests/fakes.py [port] [data folder]: the re
     voice._edge_one = fake_edge(fail=os.environ.get("FAKE_NO_VOICE") == "1")
     from fake_google import Google
     Google().install(services.BASE)
+    from fake_telegram import Telegram
+    phone = Telegram()
+    phone.install(services.BASE)
+    if len(sys.argv) > 3:  # what the phone says and presses comes from this file, and what it sees goes into another one
+        def driven():
+            import time
+            script, seen = Path(sys.argv[3]), Path(sys.argv[3] + ".seen.json")
+            while True:
+                if script.exists():
+                    lines = script.read_text("utf-8").splitlines()
+                    script.unlink()
+                    for line in lines:
+                        phone.tap(line[4:]) if line.startswith("tap ") else phone.write(line)
+                        time.sleep(1.5)
+                seen.write_text(json.dumps({n: {k: v if isinstance(v, (str, list)) else f"{len(v):,} bytes" for k, v in m.items()} for n, m in phone.chats.get(7, {}).items()}, ensure_ascii=False, indent=1), "utf-8")
+                time.sleep(0.5)
+        threading.Thread(target=driven, daemon=True).start()
     app = create_app()
     app.extensions["worker"].start()
     app.extensions["publisher"].start()
+    app.extensions["bot"].start()
     print("fake services at", fake.url, flush=True)
     app.run("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8766, threaded=True)

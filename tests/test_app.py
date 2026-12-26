@@ -118,7 +118,7 @@ def test_only_this_computer_is_answered(web, host, code):
 
 CHANGES = ["/api/keys/groq", "/api/keys/groq/test", "/api/settings", "/api/videos", "/api/jobs/20260101-000000-aaaa/retry", "/api/jobs/20260101-000000-aaaa/stop",
            "/api/jobs/20260101-000000-aaaa/folder", "/api/voices/offline", "/api/clean", "/api/script", "/api/voices/en-US-AvaNeural/sample",
-           "/api/youtube", "/api/youtube/connect", "/api/jobs/20260101-000000-aaaa/upload", "/api/jobs/20260101-000000-aaaa/upload/stop", "/api/jobs/20260101-000000-aaaa/thumbnail"]
+           "/api/youtube", "/api/youtube/connect", "/api/jobs/20260101-000000-aaaa/upload", "/api/jobs/20260101-000000-aaaa/upload/stop", "/api/jobs/20260101-000000-aaaa/thumbnail", "/api/telegram", "/api/telegram/pair"]
 
 
 @pytest.mark.parametrize("path", CHANGES)

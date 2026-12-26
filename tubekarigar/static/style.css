@@ -317,5 +317,8 @@ aside .actions { margin-top: 16px; }
 .pasting { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 .linked { display: grid; gap: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
 .linked .actions { margin-top: 0; }
-.qr { width: 190px; height: 190px; border-radius: 16px; background: #fff; padding: 10px; }
+.qr { width: 190px; height: 190px; border-radius: 16px; background: #fff; }
+.scan { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; }
+.scan > div { display: grid; gap: 10px; }
+@media (max-width: 560px) { .scan { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .publish-pair { grid-template-columns: minmax(0, 1fr); } .publish .sheet { padding: 20px; } }

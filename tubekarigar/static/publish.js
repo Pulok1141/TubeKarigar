@@ -187,3 +187,25 @@ function patchChannel(saved) {
       el("div", { class: "actions" }, again, off), signingIn()];
   });
 }
+
+/* ---- the phone, on the Setup page ---- */
+
+function patchPhone(saved) {
+  const host = $("#linked-telegram"), b = S.state.bot;
+  host.hidden = !saved;
+  if (!saved) return;
+  draw(host, "phone", [b.name, b.pairing, b.error, b.status === "on"], () => {
+    const pair = (words, kind) => { const p = el("button", { type: "button", class: kind, onclick: () => act(p, async () => { await api("/api/telegram/pair", {}); await refresh(); }, "Asking Telegram…") }, words); return p; };
+    const wrong = b.error ? el("p", { class: "answer bad_key" }, b.error) : null;
+    if (b.pairing) return [el("h3", {}, "Pair your phone"), wrong,
+      el("div", { class: "scan" }, el("img", { class: "qr", src: b.pairing.qr, alt: "A code to scan with your phone" }),
+        el("div", {}, el("ol", {}, el("li", {}, "Point your phone's camera at this code."), el("li", {}, "Open the link. Telegram shows your bot."), el("li", {}, "Press Start.")),
+          el("p", { class: "small soft" }, "The code works once, and for 10 minutes."),
+          el("a", { href: b.pairing.link, target: "_blank", rel: "noreferrer" }, "Telegram is on this computer: open it here")))];
+    if (!b.name) return [el("h3", {}, "Your phone"), wrong, el("p", {}, "The token works. Now pair your phone, so that the bot obeys only you."), el("div", { class: "actions" }, pair("Pair my phone", "go"))];
+    const off = el("button", { type: "button", class: "quiet", onclick: () => act(off, async () => { await api("/api/telegram", {}, "DELETE"); await refresh(); toast("Your phone is not paired any more."); }) }, "Unpair");
+    return [el("h3", {}, `Paired with ${b.name}`), wrong || el("p", { class: "answer works" }, "Send your bot a topic, and the film comes back to your phone."),
+      el("p", { class: "small soft" }, "This computer does the work, so it must be on, with TubeKarigar open."),
+      el("div", { class: "actions" }, el("a", { class: "button", href: `https://t.me/${b.bot}`, target: "_blank", rel: "noreferrer" }, "Open my bot"), pair("Pair another phone", ""), off)];
+  });
+}

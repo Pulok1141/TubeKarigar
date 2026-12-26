@@ -3,6 +3,8 @@ To add a language: add one line here. Nothing else needs to change."""
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -124,3 +126,26 @@ def joiner(code: str) -> str:
 ALSO = {"bn": "Bengali", "my": "Myanmar", "zh": "Mandarin Cantonese Putonghua", "fil": "Tagalog Pilipino", "es": "Castilian Espanol", "nb": "Bokmal Norsk", "fa": "Farsi Dari", "si": "Sinhalese", "ps": "Pashtu Pushto",
         "ga": "Gaelic", "he": "Ivrit", "km": "Cambodian", "el": "Hellenic", "ca": "Valencian", "sw": "Kiswahili", "zu": "isiZulu", "nl": "Flemish", "ms": "Bahasa", "id": "Bahasa", "iu": "Inuit", "de": "Deutsch"}
 EDITION = {"nb": "no", "fil": "tl"}  # Wikipedia uses another short name for these
+
+
+# ---------------------------------------------------------------- which language is this text in, judged by its letters (the page uses static/guess.js)
+
+_LETTERS = {"BENGALI": ("bn",), "DEVANAGARI": ("hi", "mr", "ne"), "ARABIC": ("ar", "ur", "ps", "fa"), "CYRILLIC": ("ru", "uk", "kk", "mk", "sr", "mn", "bg"), "GREEK": ("el",), "HEBREW": ("he",), "THAI": ("th",), "LAO": ("lo",),
+            "KHMER": ("km",), "MYANMAR": ("my",), "GEORGIAN": ("ka",), "TAMIL": ("ta",), "TELUGU": ("te",), "KANNADA": ("kn",), "MALAYALAM": ("ml",), "GUJARATI": ("gu",), "SINHALA": ("si",), "ETHIOPIC": ("am",),
+            "HANGUL": ("ko",), "HIRAGANA": ("ja",), "KATAKANA": ("ja",), "CJK": ("zh", "ja"), "CANADIAN": ("iu",)}
+_CLUES = [("mr", r"ळ|आहे"), ("ne", r"छ[।\s]|हुन्छ|गर्न|(^|\s)यो\s"), ("ur", r"[ٹڈڑےں]"), ("ps", r"[ټډړږښځڅګېۍ]"), ("fa", r"[پچژگکی]"), ("kk", r"[әғқңұһ]"), ("uk", r"[іїєґ]"), ("mk", r"[ѓќѕ]|(?s:(?=.*[јљњџ])(?=.*\sе\s))"), ("sr", r"[ђћџљњј]"),
+          ("mn", r"[өү]|(^|\s)(байна|энэ|бол|нь)(\s|[.,])"), ("ru", r"[ыэё]"), ("bg", r"ъ|\s(е|са|това|се)\s"), ("ja", r"[ぁ-ヿ]")]
+
+
+def language_of(text: str, now: str) -> str:
+    """`now` is kept whenever it can be written with these letters."""
+    counted: dict[str, int] = {}
+    for c in text[:1500]:
+        if c.isalpha():
+            script = unicodedata.name(c, "?").split()[0]
+            counted[script] = counted.get(script, 0) + 1
+    foreign = {s: n for s, n in counted.items() if s in _LETTERS}
+    if sum(foreign.values()) > max(1, sum(counted.values()) * 0.25):  # names like iPhone turn up in every language
+        fits = _LETTERS["HIRAGANA" if foreign.get("HIRAGANA", 0) + foreign.get("KATAKANA", 0) > sum(foreign.values()) * 0.1 else max(foreign, key=foreign.get)]
+        return now if now in fits else next((l for l, clue in _CLUES if l in fits and re.search(clue, text, re.I)), fits[0])
+    return "en" if now != "sr" and any(now in f for f in _LETTERS.values()) and counted else now
