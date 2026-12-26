@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.2.0
 
 - Upload to your own YouTube channel, after you approve: private by default, at a time you choose, or public. With subtitles, thumbnail, tags, chapters and the credits.
 - An upload goes on after a broken connection or a restart, and never sends the same video twice.
@@ -16,6 +16,7 @@
 - For people who already pay for one: Claude and ChatGPT API keys, optional and never needed.
 - “Offline Bangla” speaks first when you choose it. Until now an online voice came before it.
 - A connection that breaks while a photo or clip is loading costs that picture, not the whole video.
+- Photos that are almost black are left out.
 
 ## 0.1.1
 
