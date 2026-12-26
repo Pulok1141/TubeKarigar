@@ -70,3 +70,11 @@ details ul { margin: 6px 0; padding-inline-start: 1.2em; font-size: .92rem; colo
 }
 @media (max-width: 460px) { nav a:first-child { padding-inline-start: 0; } .actions a { flex: 1 1 100%; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .actions a { transition: none; } }
+
+/* ---- a page of text ---- */
+.page { max-width: 760px; margin-inline: auto; padding: 120px var(--side) 0; }
+.page h1 { font-size: clamp(2.3rem, 5vw, 3.6rem); }
+.page h2 { margin: 44px 0 14px; font-size: 1.5rem; }
+.page .lead { margin: 16px 0 0; }
+.page ul { margin: 0; padding-inline-start: 1.2em; display: grid; gap: 12px; }
+.page p { margin: 0 0 12px; }
