@@ -132,3 +132,10 @@ def test_letters_of_a_word_are_never_wider_than_the_screen():
     look = captions.Look("de", "x")
     cut, shrink = look.lines(["Donaudampfschifffahrtsgesellschaftskapitänsmütze" * 2], 73, 900)
     assert cut == 0 and 0.1 < shrink < 1
+
+
+def test_github_runs_every_test_file():
+    from pathlib import Path
+    here = Path(__file__).parent
+    listed = (here.parent / ".github" / "workflows" / "tests.yml").read_text("utf-8")
+    assert [p.name for p in here.glob("test_*.py") if f"tests/{p.name}" not in listed] == []
